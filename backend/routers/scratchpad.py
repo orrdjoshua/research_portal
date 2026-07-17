@@ -5,10 +5,17 @@ import logging
 import re
 from html import escape
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Dict
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, Depends
 from fastapi.responses import HTMLResponse
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+
+from ..db import get_session
+from ..models.document import Document
+from ..models.document_version import DocumentVersion
+from ..models.file_asset import FileAsset
 
 from ..services.converter import convert_to_markdown
 from ..services.scratchpad import (
@@ -25,6 +32,14 @@ from ..services.ui_state import get_last_preview, set_last_preview, clear_last_p
 logger = logging.getLogger("scratchpad")
 
 router = APIRouter(prefix="/scratchpad")
+
+# Project/data roots
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
+DATA_ROOT = PROJECT_ROOT / "data"
+
+
+def _ensure_dir(p: Path) -> None:
+    p.mkdir(parents=True, exist_ok=True)
 
 
 def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
@@ -54,6 +69,8 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'    <code>{escape(item.checksum_sha256[:12])}…</code></span>'
         f'  <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page=1" '
         f'          hx-target="#scratchpad-preview" hx-swap="innerHTML">Preview</button>'
+        f'  <button class="color1" hx-post="/scratchpad/item/{item.id}/commit" '
+        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Commit</button>'
         f'  <button class="danger" hx-delete="/scratchpad/item/{item.id}" '
         f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Remove</button>'
         f'  <div id="meta-{item.id}" class="sp-meta" style="display:none;margin-top:6px;">'
@@ -140,6 +157,24 @@ def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int,
         f'</div>'
     )
     return html, page, total_pages
+
+
+def _render_doc_row(doc: Document) -> str:
+    """
+    Minimal docs row fragment consistent with /docs/upload response shape.
+    """
+    title = getattr(doc, "title", "") or "Untitled"
+    mime = getattr(doc, "mime_type", "") or ""
+    size = getattr(doc, "size_bytes", 0) or 0
+    checksum = getattr(doc, "checksum_sha256", "") or ""
+    return (
+        f'<div class="doc-row" data-doc-id="{doc.id}">'
+        f'<span class="title">{escape(title)}</span>'
+        f' <span class="meta">{escape(mime)}</span>'
+        f' <span class="bytes">{size} B</span>'
+        f' <code class="checksum">{escape(checksum[:12])}…</code>'
+        f"</div>"
+    )
 
 
 @router.post("/local", response_class=HTMLResponse)
@@ -253,7 +288,6 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
 
     if not items:
         base = '<div class="sp-empty note">Scratch pad is empty</div>'
-        # Attempt preview restore if state refers to an existing (though list is empty => nothing to restore)
         return HTMLResponse(base)
 
     rows = "".join(_render_row(it, sid) for it in items)
@@ -341,5 +375,100 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
     cleared = clear_last_preview_if(sid, item_id)
 
     logger.info("scratchpad.removed %s", json.dumps({"sid": sid, "item_id": item_id, "removed": bool(ok), "cleared_preview": cleared}))
+    headers: Dict[str, str] = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
     # Return empty body with 200 so hx-swap='outerHTML' removes only that row (localized update)
-    return HTMLResponse("", status_code=200)
+    return HTMLResponse("", status_code=200, headers=headers)
+
+
+@router.post("/item/{item_id}/commit", response_class=HTMLResponse)
+def commit_item(
+    item_id: str,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Persist the normalized Markdown of a scratchpad item into Postgres and disk:
+    - Create Document (source_type='scratch', mime='text/markdown', checksum of MD content)
+    - Create DocumentVersion v1 with normalized_path
+    - Write data/normalized/{doc_id}/v0001/source.md
+    - Create FileAsset(kind='normalized')
+    - Append a Docs row (OOB) and remove the scratchpad row (targeted)
+    - Clear preview if it referenced this item
+    """
+    sid = get_or_create_sid(request, response)
+    item = store.get(sid, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    md_bytes = item.normalized_md.encode("utf-8", "replace")
+    md_sha = compute_sha256(md_bytes)
+    size_bytes = len(md_bytes)
+    display_title = (item.title or _safe_default_title(item.filename, item.title) or "Untitled")
+
+    # Dedupe by checksum of normalized MD (separate from raw ingest path)
+    existing = db.execute(select(Document).where(Document.checksum_sha256 == md_sha)).scalars().first()
+    if existing:
+        logger.info("scratchpad.commit.duplicate %s", json.dumps({"sid": sid, "doc_id": str(existing.id)}))
+        # Remove scratch entry and clear preview if needed
+        store.remove(sid, item_id)
+        cleared = clear_last_preview_if(sid, item_id)
+        oob = []
+        # Append existing doc row OOB
+        oob.append(f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(existing)}</div>')
+        if cleared:
+            oob.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+        headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
+        return HTMLResponse("".join(oob), status_code=200, headers=headers)
+
+    # Create new rows
+    doc = Document(
+        title=display_title,
+        source_type="scratch",
+        source_url=None,
+        mime_type="text/markdown",
+        size_bytes=size_bytes,
+        checksum_sha256=md_sha,
+        status="ingested",
+    )
+    db.add(doc)
+    db.flush()
+
+    ver = DocumentVersion(document_id=doc.id, version_number=1, notes="Committed from Scratch Pad")
+    db.add(ver)
+    db.flush()
+    doc.head_version_id = ver.id
+
+    # Write normalized file
+    norm_dir = DATA_ROOT / "normalized" / str(doc.id) / "v0001"
+    _ensure_dir(norm_dir)
+    dest = norm_dir / "source.md"
+    dest.write_bytes(md_bytes)
+
+    asset = FileAsset(
+        document_id=doc.id,
+        version_id=ver.id,
+        kind="normalized",
+        path=str(dest.relative_to(PROJECT_ROOT)).replace("\\", "/"),
+        mime_type="text/markdown",
+        size_bytes=size_bytes,
+        checksum_sha256=md_sha,
+    )
+    db.add(asset)
+    db.commit()
+    db.refresh(doc)
+
+    logger.info("scratchpad.committed %s", json.dumps({"sid": sid, "item_id": item_id, "doc_id": str(doc.id)}))
+
+    # Remove from scratch store and clear preview pointer if needed
+    store.remove(sid, item_id)
+    cleared = clear_last_preview_if(sid, item_id)
+
+    # Build OOB: append docs table row; optionally clear preview
+    oob_parts: List[str] = [f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(doc)}</div>']
+    if cleared:
+        oob_parts.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+
+    headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
+    # Main target (#sp-<id>) is removed via hx-swap='outerHTML' by returning an empty body
+    return HTMLResponse("".join(oob_parts), status_code=200, headers=headers)

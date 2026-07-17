@@ -77,26 +77,25 @@ class SSELogHandler(logging.Handler):
 
 def install_sse_logging(level: int = logging.INFO) -> None:
     """
-    Idempotently attach our handler to root and uvicorn loggers.
+    Idempotently attach our handler to the root logger.
+    Let uvicorn.* propagate to root to avoid duplicate events.
     """
     global _INSTALLED
     if _INSTALLED:
         return
+
     handler = SSELogHandler()
     handler.setLevel(level)
 
-    # Root
+    # Root only
     root = logging.getLogger()
     root.addHandler(handler)
     if root.level > level:
         root.setLevel(level)
 
-    # Uvicorn family
+    # Ensure uvicorn loggers propagate up (no direct handlers here -> avoid dupes)
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"):
         lg = logging.getLogger(name)
-        lg.addHandler(handler)
-        if lg.level > level:
-            lg.setLevel(level)
         lg.propagate = True
 
     _INSTALLED = True
