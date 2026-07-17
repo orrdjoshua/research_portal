@@ -37,6 +37,10 @@ body {
 .note { 
     color: #666; 
 }
+
+.toggled {
+    display: none;
+}
         
 nav#main_nav { 
     margin-bottom: 1rem; 
