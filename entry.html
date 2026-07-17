@@ -226,15 +226,15 @@ to 'none'"
                     </menu>
                     <h2>Upload local file(s) to database</h2>
                 </div>
-                <!-- rp:component=UploadForm intent='Upload files and get a row on success' inputs='file,title' outputs='doc_row_html' -->
+                <!-- rp:component=UploadForm intent='Stage files into Scratch Pad without persisting' inputs='files' outputs='scratchpad_row_html' -->
                 <form id="upload-form"
-                      hx-post="/docs/upload"
-                      hx-target="#docs-table"
+                      hx-post="/scratchpad/local"
+                      hx-target="#scratchpad-list"
                       hx-swap="beforeend"
-                      enctype="multipart/form-data">
-                  <input type="file" name="file" required />
-                  <input type="text" name="title" placeholder="Title (optional)" />
-                  <button type="submit" class="color1">Upload</button>
+                      enctype="multipart/form-data"
+                      _="on htmx:afterRequest call me.reset()">
+                  <input type="file" name="files" multiple required />
+                  <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
             </article>
 
@@ -415,9 +415,15 @@ to 'none'"
                         </button>   
                     </div>    
                 </menu>
-                <ul id="scratch-pad">
-                    <p>User should be able to click an item in search results, and add it to scratch pad.  Thus they have not yet decided to process docs, etc., but accumulate a list of items (from both URL and local upload sources) that are displayed on scratch pad.</p>
-                </ul>
+                <div id="scratchpad-list"
+                     hx-get="/scratchpad/list"
+                     hx-trigger="load"
+                     hx-swap="innerHTML">
+                    <div class="note">Scratch pad is empty</div>
+                </div>
+                <div id="scratchpad-preview">
+                    <div class="note">Select an item to preview</div>
+                </div>
             </article>
 
             <article id="database">
