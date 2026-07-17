@@ -239,10 +239,8 @@ to 'none'"
                   <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
                 <div id="local-sse"
-                     class="note"
-                     hx-ext="sse"
-                     sse-connect="/dev/logs/stream?contains=scratchpad."
-                     sse-swap="message">
+                     hx-sse:connect="/dev/logs/stream?contains=scratchpad."
+                     hx-swap="beforeend">
                   <div class="note">Listening for scratchpad events…</div>
                 </div>
             </article>
@@ -882,18 +880,16 @@ to 'none'"
             
                         <div 
                         id="sse_stream" 
-                        hx-ext="sse" 
-                        sse-connect="/dev/logs/stream?contains=scratchpad."
-                        sse-swap="message">
+                        hx-sse:connect="/dev/logs/stream?contains=scratchpad."
+                        hx-swap="beforeend">
                             <div class="note">
                                 Tailing scratchpad logs…
                             </div>
                         </div>
                         <div 
                         id="sse_heartbeat"
-                        hx-ext="sse"
-                        sse-connect="/dev/events/stream"
-                        sse-swap="message">
+                        hx-sse:connect="/dev/events/stream"
+                        hx-swap="beforeend">
                             <div class="note">
                                 Connecting heartbeat…
                             </div>
