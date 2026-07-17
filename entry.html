@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
     <script src="/static/htmx.min.js"></script>
-    <script src="https://unpkg.com/htmx.org/dist/ext/json-enc.js"></script>
-    <script src="https://unpkg.com/htmx.org/dist/ext/sse.js"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.0-beta5/dist/ext/hx-sse.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hyperscript.org@0.9.93/dist/_hyperscript.min.js" integrity="sha384-/6HsqTiz02YfFBUhzTwlH/yxe68DhfnkdHiWytM3nxAzs/yvG+3FZY0f4KLnNoov" crossorigin="anonymous"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -113,21 +113,6 @@ to 'none'"
             &#9776;
             </button>
         </h1>
-        <!-- Here we want to be able to make a call to the backend server to:
-            1. Perform a couple of different "search style" tasks.  One would be to enter the name of the site, and attempt to "scan the site" for any available files ending in .txt, .pdf, etc.
-            2. Perform an actual search engine call for a certain file name/book name/document name, and filter results by if the document/search itself actually returns a real "file" result (i.e. not a webpage)
-            3. Click-to-pull results from the list, allow any number of URL's to be added/displayed.
-            4. Attempt to download them directly into postgres database as a new record (regardless of quantity in list), note success/failure, user can clear successes, clear all, retry failures, etc.
-            5. User can seperately/simultaneously use "upload local file(s) button"
-            6. User can convert file types from PDF, html, etc., into markdown (preferred) or plaintext (fallback)
-            7. User can "preview" a record here to see how it turned out.  
-            8. User can access "storage area" to see records saved to postgres.
-
-            Important note is that this is all postgres direct.  Other than browsing file system for "uploading" files to the database, everything is database-direct, and we are actively modifying (i.e. removing/adding/changing) files directly.
-
-            No chunking or vectorizing or anything here.  Just raw retrieval and amassing of information, ability to catagorize/sort/view/etc.  
-            -->
-
         
             <nav class="sectionNav">
                 <ul class="navListRow">
