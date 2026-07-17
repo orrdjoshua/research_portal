@@ -51,16 +51,20 @@ def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
 
 
 def _render_actions_bar(sid: str) -> str:
-    """Render the global Scratch Pad actions (Commit All, Clear All) with enabled/disabled states."""
+    """Render the global Scratch Pad actions (Commit All, Remove Committed, Clear All) with enabled/disabled states."""
     any_items = store.any_items(sid)
     any_uncommitted = store.any_uncommitted(sid)
+    any_committed = store.any_committed(sid)
     commit_disabled = "" if any_uncommitted else "disabled"
     commit_label = "Commit All" if any_uncommitted else "Committed"
+    clear_committed_disabled = "" if any_committed else "disabled"
     clear_disabled = "" if any_items else "disabled"
     return (
         f'<div id="sp-actions" class="sp-actions">'
         f'  <button id="sp-commit-all-btn" class="color1{" disabled" if not any_uncommitted else ""}" '
         f'          hx-post="/scratchpad/commit_all" hx-target="#scratchpad-list" hx-swap="none" {commit_disabled}>{commit_label}</button>'
+        f'  <button id="sp-clear-committed-btn" class="color1{" disabled" if not any_committed else ""}" '
+        f'          hx-delete="/scratchpad/clear_committed" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_committed_disabled}>Remove committed</button>'
         f'  <button id="sp-clear-all-btn" class="danger{" disabled" if not any_items else ""}" '
         f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
         f'</div>'
@@ -88,7 +92,7 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'    <code>{escape(item.checksum_sha256[:12])}…</code></span>'
         f'  <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page=1" '
         f'          hx-target="#scratchpad-preview" hx-swap="innerHTML">Preview</button>'
-        f'  <button class="color1 {committed_class}" hx-post="/scratchpad/item/{item.id}/commit" '
+        f'  <button class="color1 {committed_class}" hx-post="/scratchpad/item/{item.id}/commit?sid={sid}" '
         f'          hx-target="#sp-{item.id}" hx-swap="outerHTML" {committed_attr}>{committed_label}</button>'
         f'  <button class="danger" hx-delete="/scratchpad/item/{item.id}" '
         f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Remove</button>'
@@ -185,13 +189,13 @@ def _render_doc_row(doc: Document) -> str:
     title = getattr(doc, "title", "") or "Untitled"
     mime = getattr(doc, "mime_type", "") or ""
     size = getattr(doc, "size_bytes", 0) or 0
-    checksum = getattr(doc, "checksum_sha256", "") or ""
+    checksum = getattr(doc, "checksum_sha256", "") or 0
     return (
         f'<div class="doc-row" data-doc-id="{doc.id}">'
         f'<span class="title">{escape(title)}</span>'
-        f' <span class="meta">{escape(mime)}</span>'
+        f' <span class="meta">{escape(str(mime))}</span>'
         f' <span class="bytes">{size} B</span>'
-        f' <code class="checksum">{escape(checksum[:12])}…</code>'
+        f' <code class="checksum">{escape(str(checksum)[:12])}…</code>'
         f"</div>"
     )
 
@@ -375,7 +379,7 @@ def preview(
     id: str = Query(..., description="Scratch item id"),
     page: int = Query(1, ge=1),
     per_chars: int = Query(4000, ge=500, le=20000),
-    sid: Optional[str] = Query(None, description="Override session id to avoid cookie issues"),
+    sid: Optional[str] = Query(None, description="Override SID to avoid cookie issues"),
     mode: str = Query("auto", description="auto|pdf|chars"),
 ) -> HTMLResponse:
     real_sid = sid or get_or_create_sid(request, response)
@@ -474,35 +478,37 @@ def commit_item(
     request: Request,
     response: Response,
     db: Session = Depends(get_session),
+    sid: Optional[str] = Query(None, description="Override SID to avoid cookie issues"),
 ) -> HTMLResponse:
     """
     Commit a single scratchpad item to DB/disk, but keep the row and mark it as committed.
     Also append a Docs row (OOB), refresh actions, and clear preview if it matched.
     """
-    sid = get_or_create_sid(request, response)
-    item = store.get(sid, item_id)
+    real_sid = sid or get_or_create_sid(request, response)
+    item = store.get(real_sid, item_id)
     if not item:
+        logger.info("scratchpad.commit.missing %s", json.dumps({"sid": real_sid, "item_id": item_id}))
         raise HTTPException(status_code=404, detail="Item not found")
 
     doc = _commit_scratch_item_to_db(db, item, source_note="Committed from Scratch Pad")
     # Mark committed (even if it was a duplicate, we still mark the row to avoid re-commit spam)
-    store.mark_committed(sid, item_id)
+    store.mark_committed(real_sid, item_id)
 
     # Clear preview if it referenced this item
-    cleared = clear_last_preview_if(sid, item_id)
+    cleared = clear_last_preview_if(real_sid, item_id)
     headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
 
     # Build OOB updates: docs row, actions, optional preview clear, and a toast
     oob_parts: List[str] = [
         f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(doc)}</div>',
-        f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>',
+        f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(real_sid)}</div>',
         f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed: {escape(item.title or item.filename)}"])}</div>',
     ]
     if cleared:
         oob_parts.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
 
     # Main body replaces the row to show "Committed"
-    row_html = _render_row(store.get(sid, item_id), sid)
+    row_html = _render_row(store.get(real_sid, item_id), real_sid)
     return HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
 
 
@@ -554,6 +560,46 @@ def commit_all(
 
     # No main body needed; rely on OOB updates (hx-swap='none' on the button)
     return HTMLResponse("".join(oob), status_code=200)
+
+
+@router.delete("/clear_committed", response_class=HTMLResponse)
+def clear_committed(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Remove only committed items (memory + disk), return updated list HTML as main body,
+    and OOB updates for preview (if it referenced a now-removed item), actions bar, and a toast.
+    """
+    sid = get_or_create_sid(request, response)
+    # Check whether previewed item will be removed
+    lp = get_last_preview(sid)
+    # Perform removal
+    count = store.clear_committed(sid)
+    logger.info("scratchpad.cleared_committed %s", json.dumps({"sid": sid, "count": count}))
+
+    # Main body: updated list
+    items = store.list_items(sid)
+    if not items:
+        body = ['<div class="sp-empty note">Scratch pad is empty</div>']
+    else:
+        body = [ "".join(_render_row(it, sid) for it in items) ]
+
+    # OOB: preview clear if current preview no longer exists
+    cleared_preview = False
+    if lp and not store.get(sid, lp.item_id):
+        cleared_preview = True
+        body.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+
+    # OOB: refresh actions; toast
+    body.append(f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>')
+    body.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Removed {count} committed item(s)"])}</div>')
+
+    headers: Dict[str, str] = {}
+    if cleared_preview and lp:
+        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": lp.item_id}})
+
+    return HTMLResponse("".join(body), status_code=200, headers=headers)
 
 
 @router.delete("/clear_all", response_class=HTMLResponse)
