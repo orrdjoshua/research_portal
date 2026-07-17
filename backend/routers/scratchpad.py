@@ -153,15 +153,20 @@ async def stage_local_files(
     Stage one or more local files into the scratch pad:
     - Validates and attempts conversion to Markdown in-memory.
     - No DB or disk persistence.
-    - Returns rows to append to #scratchpad-list.
+    - Returns rows to append to #scratchpad-list plus OOB toast and spinner clear.
     """
     sid = get_or_create_sid(request, response)
-    rows_html = []
+    logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
+
+    rows_html: List[str] = []
+    success_files: List[str] = []
+    fail_files: List[str] = []
 
     for uf in files:
         try:
             content = await uf.read()
             if not content:
+                fail_files.append(uf.filename or "upload")
                 continue
             sha = compute_sha256(content)
             size_bytes = len(content)
@@ -202,16 +207,43 @@ async def stage_local_files(
             }))
 
             rows_html.append(_render_row(item, sid))
+            success_files.append(uf.filename or "upload")
         except Exception as e:
+            fail_files.append(getattr(uf, 'filename', 'unknown') or 'unknown')
             logger.error("scratchpad.error %s", json.dumps({
                 "sid": sid, "filename": getattr(uf, 'filename', 'unknown'), "error": e.__class__.__name__
             }))
             # Continue with other files
 
-    if not rows_html:
-        return HTMLResponse('<div class="note">No files staged (empty?)</div>', status_code=200)
+    # Build a toast summary (OOB) and clear spinner/status (OOB)
+    succ_count = len(success_files)
+    fail_count = len(fail_files)
+    title_line = f"{succ_count} file{'s' if succ_count != 1 else ''} converted/sent successfully"
+    if fail_count:
+        title_line += f"; {fail_count} failed"
 
-    return HTMLResponse("".join(rows_html), status_code=200)
+    parts: List[str] = [f'<div class="toast" style="background:#333;color:#fff;padding:10px 12px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-top:8px;">'
+                        f'<strong>Scratch Pad:</strong> {escape(title_line)}']
+    if success_files:
+        succ_names = ", ".join(escape(n) for n in success_files)
+        parts.append(f'<div>Success: {succ_names}</div>')
+    if fail_files:
+        fail_names = ", ".join(escape(n) for n in fail_files)
+        parts.append(f'<div>Failed: {fail_names}</div>')
+    parts.append('<div style="margin-top:6px;"><button style="background:#555;color:#fff;border:0;padding:4px 8px;border-radius:4px;cursor:pointer;" '
+                 '_="on click remove the closest .toast">Close</button></div></div>')
+    toast_html = "".join(parts)
+
+    oob = (
+        '<div id="sp-status" hx-swap-oob="innerHTML"></div>'
+        f'<div id="toast-container" hx-swap-oob="beforeend">{toast_html}</div>'
+    )
+
+    if not rows_html:
+        # Keep a light inline note plus the OOBs
+        return HTMLResponse('<div class="note">No files staged (empty?)</div>' + oob, status_code=200)
+
+    return HTMLResponse("".join(rows_html) + oob, status_code=200)
 
 
 @router.get("/list", response_class=HTMLResponse)
