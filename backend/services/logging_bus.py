@@ -75,10 +75,27 @@ class SSELogHandler(logging.Handler):
             self.handleError(record)
 
 
+class _SuppressAccessFilter(logging.Filter):
+    """
+    Drop extremely chatty access logs for housekeeping endpoints.
+    This reduces console noise and avoids duplicate/confusing lines for streams/polls.
+    """
+    SUPPRESSED_SUBSTRINGS = ("/dev/logs/stream", "/dev/events/stream", "/dev/heartbeat")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+            for s in self.SUPPRESSED_SUBSTRINGS:
+                if s in msg:
+                    return False
+        except Exception:
+            pass
+        return True
+
+
 def install_sse_logging(level: int = logging.INFO) -> None:
     """
-    Idempotently attach our handler to the root logger.
-    Let uvicorn.* propagate to root to avoid duplicate events.
+    Idempotently attach our handler to the root logger and configure uvicorn logging.
     """
     global _INSTALLED
     if _INSTALLED:
@@ -87,16 +104,20 @@ def install_sse_logging(level: int = logging.INFO) -> None:
     handler = SSELogHandler()
     handler.setLevel(level)
 
-    # Root only
+    # Root only (no extra console handlers here)
     root = logging.getLogger()
     root.addHandler(handler)
     if root.level > level:
         root.setLevel(level)
 
-    # Ensure uvicorn loggers propagate up (no direct handlers here -> avoid dupes)
+    # Let uvicorn.* propagate up so the SSE bus sees those records too
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"):
         lg = logging.getLogger(name)
         lg.propagate = True
+
+    # Suppress noisy access logs for housekeeping endpoints in console output
+    uv_access = logging.getLogger("uvicorn.access")
+    uv_access.addFilter(_SuppressAccessFilter())
 
     _INSTALLED = True
 
@@ -116,7 +137,6 @@ async def sse_logs(predicate: Optional[Callable[[Dict], bool]] = None):
     """
     q = _bus.subscribe()
     try:
-        # Prime with ring; predicate applied in generator loop
         while True:
             ev = await q.get()
             if predicate is not None and not predicate(ev):
