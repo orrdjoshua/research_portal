@@ -9,27 +9,46 @@
     <link rel="stylesheet" href="/static/research_portal.css">
     <title>Research Portal</title>
 </head>
-<body>
+<body
+_="init set *display of
+<article/> in <body/>
+to 'none'"
+>
 
     <nav id="main_nav">
         <ul class="navList">
             <li>
                 <button _="on click hide #discovery">
+        <ul class="navListRow">
+            <li>
+                <button 
+                _="
+                    on click toggle the *display of #discovery
+                ">
                     Discovery & Storage
                 </button>
             </li>
             <li>
-                <button>
+                <button
+                _="
+                    on click toggle the *display of #review
+                ">
                     Review & Chunking
                 </button>
             </li>
             <li>
-                <button>
+                <button
+                _="
+                on click toggle the *display of #query
+                ">
                     Query & Records
                 </button>
             </li>
             <li>
-                <button>
+                <button
+                _="
+                on click toggle the *display of #jobs
+                ">
                     Jobs / Activity / Dev
                 </button>
             </li>
@@ -39,48 +58,818 @@
     <section id="discovery">
         <h1>Discovery & Storage</h1>
     </section>
+        <div class="sectionHeaderWrap">
+            <menu class="uiLayoutMenu">
+                <button 
+                class="uiLayoutMenuControl"
+                _="on mouseenter set *display
+                of next <div/> to 'flex'
+                ">
+                    &#9635;
+                </button>
+                <div
+                _="
+                on mouseleave set *display
+                of me to 'none'">
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '32%'"
+                    >
+                        1/3
+                    </button>
+                    <button
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '49%'"
+                    >
+                        1/2
+                    </button>
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '100%'"
+                    >
+                        full
+                    </button>   
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to 'auto'"
+                    >
+                        auto
+                    </button>   
+                </div>    
+            </menu>
+        <h1 class="sectionHeader">
+            Discovery & Storage
+            <button
+            class="color3"
+            _="on click toggle the *display of next .sectionNav">
+            &#9776;
+            </button>
+        </h1>
+        <!-- Here we want to be able to make a call to the backend server to:
+            1. Perform a couple of different "search style" tasks.  One would be to enter the name of the site, and attempt to "scan the site" for any available files ending in .txt, .pdf, etc.
+            2. Perform an actual search engine call for a certain file name/book name/document name, and filter results by if the document/search itself actually returns a real "file" result (i.e. not a webpage)
+            3. Click-to-pull results from the list, allow any number of URL's to be added/displayed.
+            4. Attempt to download them directly into postgres database as a new record (regardless of quantity in list), note success/failure, user can clear successes, clear all, retry failures, etc.
+            5. User can seperately/simultaneously use "upload local file(s) button"
+            6. User can convert file types from PDF, html, etc., into markdown (preferred) or plaintext (fallback)
+            7. User can "preview" a record here to see how it turned out.  
+            8. User can access "storage area" to see records saved to postgres.
 
-    <section>
-        <h1>Review & Chunking</h1>
+            Important note is that this is all postgres direct.  Other than browsing file system for "uploading" files to the database, everything is database-direct, and we are actively modifying (i.e. removing/adding/changing) files directly.
+
+            No chunking or vectorizing or anything here.  Just raw retrieval and amassing of information, ability to catagorize/sort/view/etc.  
+            -->
+
+        
+            <nav class="sectionNav">
+                <ul class="navListRow">
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #local-upload"
+                        >
+                        Local
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #site-search"
+                        >
+                        Search
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #search-results"
+                        >
+                        Results
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #scratch-pad"
+                        >
+                        Scratch-pad
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color-2"
+                        _="on click toggle the *display of #database"
+                        >
+                        Database
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+        <div class="articlesArea">
+
+            <article id="local-upload">
+                <div class="articleHeaderWrap">
+                    <menu class="uiLayoutMenu">
+                        <button 
+                        class="uiLayoutMenuControl"
+                        _="on mouseenter set *display 
+                        of next <div/> to 'flex'
+                        ">
+                            &#9635;
+                        </button>
+                        <div
+                        _="
+                        on mouseleave set *display
+                        of me to 'none'
+                        ">
+                            <button 
+                            class="color3"
+                            _="on click 
+                            set *width of the closest <article/>
+                            to '32%'"
+                            >
+                                1/3
+                            </button>
+                            <button
+                            class="color3"
+                            _="on click 
+                            set *width of the closest <article/>
+                            to '49%'"
+                            >
+                                1/2
+                            </button>
+                            <button 
+                            class="color3"
+                            _="on click 
+                            set *width of the closest <article/>
+                            to '100%'"
+                            >
+                                full
+                            </button>   
+                            <button 
+                            class="color3"
+                            _="on click 
+                            set *width of the closest <article/>
+                            to 'auto'"
+                            >
+                                auto
+                            </button>   
+                        </div>    
+                    </menu>
+                    <h2>Upload local file(s) to database</h2>
+                </div>
+                    <button>browse for files</button>
+                    <output>warning: replace list with new selections or add to current list?</output>
+                    <output>
+                        <ul>
+                            list of files goes here
+                            <li>as selected</li>
+                            <li>and added to</li>
+                        </ul>
+                    </output>
+            </article>
+
+            <article id="site-search">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <div> status area showing search processes/etc. </div>
+                <h2>Enter a direct URL link for a file/document</h2>
+                    <input
+                        type="text"
+                        id="direct-link"
+                        size="10"
+                    />
+                <h2>Search a site for all public files:</h2>
+                    <input
+                        type="text"
+                        id="site-file-search"
+                        size="10"
+                    />
+                <h2>Try to fuzz a site for folders/files</h2>
+                    <form>various inputs/etc. here for parameters</form>
+            </article>
+
+            <article id="search-results">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <output>
+                    <ul>
+                        list of files goes here
+                        <li>in order</li>
+                        <li>of sortability</li>
+                        <li>by search time, source site [parent url]</li>
+                        <li>or alphabetically</li>
+                    </ul>
+                </output>
+            </article>
+
+            <article id="scratch-pad">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <ul id="scratch-pad">
+                    <p>User should be able to click an item in search results, and add it to scratch pad.  Thus they have not yet decided to process docs, etc., but accumulate a list of items (from both URL and local upload sources) that are displayed on scratch pad.</p>
+                </ul>
+            </article>
+
+            <article id="database">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <ul id="database">
+                    <p>List of items in database along with various catgories, flags, statuses, etc. (i.e. times, dates, authorship, user-defined catgories, has-been-chunked (or not), etc.)</p>
+                </ul>
+            </article>
+        </div>
     </section>
 
-    <section>
-        <h1>Query & Records</h1>
+    <section id="review">
+        <div class="sectionHeaderWrap">
+            <menu class="uiLayoutMenu">
+                <button 
+                class="uiLayoutMenuControl"
+                _="on mouseenter set *display
+                of next <div/> to 'flex'
+                ">
+                    &#9635;
+                </button>
+                <div
+                _="
+                on mouseleave set *display
+                of me to 'none'">
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '32%'"
+                    >
+                        1/3
+                    </button>
+                    <button
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '49%'"
+                    >
+                        1/2
+                    </button>
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '100%'"
+                    >
+                        full
+                    </button>   
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to 'auto'"
+                    >
+                        auto
+                    </button>   
+                </div>    
+            </menu>
+        <h1 class="sectionHeader">
+            Review & Chunking
+            <button
+            class="color3"
+            _="on click toggle the *display of next .sectionNav">
+            &#9776;
+            </button>
+        </h1>
+        
+            <nav class="sectionNav">
+                <ul class="navListRow">
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #chunk_review"
+                        >
+                        Chunk Review
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #chunk_strategy"
+                        >
+                        Strategy & Parsing
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+        <div class="articlesArea">
+            <article id="chunk_review">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <h2>Chunk Review</h2>
+                <!--
+                    We should provide seamless integration with the <article id="storage"> from <section id="discovery">.  I.e. we can "view a stored documents actual raw content in "storage" but we can click "view chunks" button and it will automatically open up this "Chunk Review Area"-->
+                    <input
+                        type="list"
+                    />
+                    <span>should be a scrollable list input, only one docs chunks at a time can be reviewed</span>
+                    <span>if doc has not been chunked yet, this is a "preview mode" that will show (when activated by user) what the chunks **would look like** as really returned from strategy, but doesn't actually commit to vector DB yet</span>
+                    <output>
+                        <span>this should be a simple markdown viewer that essentially gives us a toggle between multiple views: 
+                            - shows the entire doc text (paginated load from server as user scrolls in doc) with highlighting alternation between chunks
+                            - a simple array/list of chunks by first 100 characters where the user can click on a chunk in the list and have it displayed in the review section</span>
+                    </output>
+            </article>
+            <article id="chunk_strategy">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <h2>Strategy and Parsing</h2>
+                <!--
+                    We should provide seamless integration with the <article id="storage"> from <section id="discovery">.  I.e. we can "view a stored documents actual raw content in "storage" but we can click "view chunks" button and it will automatically open up this "Chunk Review Area"-->
+                    <input
+                        type="text-entry"
+                    />
+                    <span> this is where we will actually perform "chunk break strategies" through regex/markdown parsing of the document currently under review to be chunked
+                    <output>
+                        <span>the output here is pushed more to the "review" section (where we can see the results of chunking preview/strateges), but actual "output" of this strategies section is the "rules" from the chunking process. We will share more about this via code examples/description from another working app with this concept already existing.</span>
+                    </output>
+            </article>
+        </div>
+    </section>
+
+    <section id="query">
+        <div class="sectionHeaderWrap">
+            <menu class="uiLayoutMenu">
+                <button 
+                class="uiLayoutMenuControl"
+                _="on mouseenter set *display
+                of next <div/> to 'flex'
+                ">
+                    &#9635;
+                </button>
+                <div
+                _="
+                on mouseleave set *display
+                of me to 'none'">
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '32%'"
+                    >
+                        1/3
+                    </button>
+                    <button
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '49%'"
+                    >
+                        1/2
+                    </button>
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '100%'"
+                    >
+                        full
+                    </button>   
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to 'auto'"
+                    >
+                        auto
+                    </button>   
+                </div>    
+            </menu>
+        <h1 class="sectionHeader">
+            Query & Records
+            <button
+            class="color3"
+            _="on click toggle the *display of next .sectionNav">
+            &#9776;
+            </button>
+        </h1>
+        
+            <nav class="sectionNav">
+                <ul class="navListRow">
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #placeholder"
+                        >
+                        place_holder
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+        <div class="articlesArea">
+        </div>
     </section>
     
-    <section>
-        <h1>Jobs & Activity & Dev Panel</h1>
-
-        <article id="dev_panel">
-
-            <h2>HTMX Test Panel</h2>
-
+    <section id="jobs">
+        <div class="sectionHeaderWrap">
+            <menu class="uiLayoutMenu">
                 <button 
-                id="btn_ping" 
-                hx-get="/api/ping" hx-target="#htmx_result" hx-swap="innerHTML"
-                >
-                    Ping /api/ping
+                class="uiLayoutMenuControl"
+                _="on mouseenter set *display
+                of next <div/> to 'flex'
+                ">
+                    &#9635;
                 </button>
-
-                <div 
-                id="htmx_result" 
-                class="note"
-                >
-                    Click the button to send an HTMX request.
-                </div>
-
-                <h3>Server Events (SSE)</h3>
-
-                    <div 
-                    id="sse_stream" 
-                    hx-ext="sse" 
-                    sse-connect="/dev/events/stream" sse-swap="message"
+                <div
+                _="
+                on mouseleave set *display
+                of me to 'none'">
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '32%'"
                     >
-                        <div class="note">
-                            Connecting to /dev/events/stream ...
-                        </div>
+                        1/3
+                    </button>
+                    <button
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '49%'"
+                    >
+                        1/2
+                    </button>
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to '100%'"
+                    >
+                        full
+                    </button>   
+                    <button 
+                    class="color3"
+                    _="on click 
+                    set *width of <article/> 
+                    in next .articlesArea
+                    to 'auto'"
+                    >
+                        auto
+                    </button>   
+                </div>    
+            </menu>
+        <h1 class="sectionHeader">
+            Jobs/Activity & Dev Panel
+            <button
+            class="color3"
+            _="on click toggle the *display of next .sectionNav">
+            &#9776;
+            </button>
+        </h1>
+        
+            <nav class="sectionNav">
+                <ul class="navListRow">
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #dev_panel"
+                        >
+                        Dev Panel
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+        <div class="articlesArea">
+            <article id="dev_panel">
+
+                <h2>HTMX Test Panel</h2>
+            
+                    <button 
+                    id="btn_ping" 
+                    hx-get="/api/ping" hx-target="#htmx_result" hx-swap="innerHTML"
+                    >
+                        Ping /api/ping
+                    </button>
+            
+                    <div 
+                    id="htmx_result" 
+                    class="note"
+                    >
+                        Click the button to send an HTMX request.
                     </div>
-        </article>
+            
+                    <h3>Server Events (SSE)</h3>
+            
+                        <div 
+                        id="sse_stream" 
+                        hx-ext="sse" 
+                        sse-connect="/dev/events/stream" sse-swap="message"
+                        >
+                            <div class="note">
+                                Connecting to /dev/events/stream ...
+                            </div>
+                        </div>
+            </article>
+        </div>
     </section>
+
 </body>
 </html>
