@@ -167,8 +167,16 @@ h2 {
 
 #scratchpad-preview
 {
-    background-color: rgb(255, 253, 246);
+    background-color: rgb(255, 254, 252);
     color: rgb(83, 83, 83);
+    width: 100%;
+    box-sizing: border-box;
+    padding: 1em;
+    margin: .5em;
+    border: 1px;
+    border-style: solid;
+    border-color: black;
+    border-radius: 10px;
 }
 /* LAYOUT MENU */
 
