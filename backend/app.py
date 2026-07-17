@@ -62,15 +62,26 @@ async def sse_stream():
     return StreamingResponse(heartbeat_stream(), media_type="text/event-stream", headers=headers)
 
 @app.get("/dev/logs/stream")
-async def logs_stream():
+async def logs_stream(contains: str | None = None, logger: str | None = None, level: str | None = None):
     """
-    SSE stream of live logs (root + uvicorn.*). Dev-only usage.
+    SSE stream of live logs with optional filtering:
+    - contains: substring match on message
+    - logger: exact match on logger name
+    - level: exact match on level (info|warn|error|debug)
     """
     headers = {
         "Cache-Control": "no-cache",
         "Connection": "keep-alive",
     }
-    return StreamingResponse(sse_logs(), media_type="text/event-stream", headers=headers)
+    def _pred(ev: dict) -> bool:
+        if contains and (contains not in (ev.get("message") or "")):
+            return False
+        if logger and logger != ev.get("logger"):
+            return False
+        if level and level != ev.get("level"):
+            return False
+        return True
+    return StreamingResponse(sse_logs(_pred if any([contains, logger, level]) else None), media_type="text/event-stream", headers=headers)
 
 
 @app.get("/healthz")
