@@ -212,3 +212,32 @@ h2 {
     border: 1px dashed #aaa; 
     padding: 0.5rem; 
 }
+
+/* ===== New: Heartbeat orb (event-driven pulse) ===== */
+
+.heartbeat-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#heartbeat-orb {
+    display: inline-block;
+    width: 16px;            /* larger orb */
+    height: 16px;
+    border-radius: 50%;
+    background: #4caf50;
+    opacity: 0.9;
+    transform: scale(1.0);
+}
+
+/* Add/remove this class on each heartbeat event to trigger one-off pulse */
+#heartbeat-orb.pulsing {
+    animation: orbPulse 350ms ease-in-out;
+}
+
+@keyframes orbPulse {
+    0%   { transform: scale(1.0); box-shadow: 0 0 0 0 rgba(76,175,80,0.35); }
+    50%  { transform: scale(1.6); box-shadow: 0 0 0 8px rgba(76,175,80,0.00); }
+    100% { transform: scale(1.0); }
+}
