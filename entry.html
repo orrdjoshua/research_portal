@@ -285,6 +285,13 @@ to 'none'"
                         </button>   
                     </div>    
                 </menu>
+                <div> status area showing search processes/etc. </div>
+                <h2>Enter a direct URL link for a file/document</h2>
+                    <input
+                        type="text"
+                        id="direct-link"
+                        size="10"
+                    />
                 <h2>Search a site for all public files:</h2>
                     <input
                         type="text"
@@ -455,13 +462,12 @@ to 'none'"
                         </button>   
                     </div>    
                 </menu>
-                <ul id="scratch-pad">
-                    <p>User should be able to click an item in search results, and add it to scratch pad.  Thus they have not yet decided to process docs, etc., but accumulate a list of items (from both URL and local upload sources) that are displayed on scratch pad.</p>
+                <ul id="database">
+                    <p>List of items in database along with various catgories, flags, statuses, etc. (i.e. times, dates, authorship, user-defined catgories, has-been-chunked (or not), etc.)</p>
                 </ul>
             </article>
         </div>
     </section>
-
 
     <section id="review">
         <div class="sectionHeaderWrap">
@@ -529,9 +535,17 @@ to 'none'"
                     <li>
                         <button
                         class="color1"
-                        _="on click toggle the *display of #placeholder"
+                        _="on click toggle the *display of #chunk_review"
                         >
-                        place_holder
+                        Chunk Review
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                        class="color1"
+                        _="on click toggle the *display of #chunk_strategy"
+                        >
+                        Strategy & Parsing
                         </button>
                     </li>
                 </ul>
@@ -539,6 +553,127 @@ to 'none'"
         </div>
 
         <div class="articlesArea">
+            <article id="chunk_review">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <h2>Chunk Review</h2>
+                <!--
+                    We should provide seamless integration with the <article id="storage"> from <section id="discovery">.  I.e. we can "view a stored documents actual raw content in "storage" but we can click "view chunks" button and it will automatically open up this "Chunk Review Area"-->
+                    <input
+                        type="list"
+                    />
+                    <span>should be a scrollable list input, only one docs chunks at a time can be reviewed</span>
+                    <span>if doc has not been chunked yet, this is a "preview mode" that will show (when activated by user) what the chunks **would look like** as really returned from strategy, but doesn't actually commit to vector DB yet</span>
+                    <output>
+                        <span>this should be a simple markdown viewer that essentially gives us a toggle between multiple views: 
+                            - shows the entire doc text (paginated load from server as user scrolls in doc) with highlighting alternation between chunks
+                            - a simple array/list of chunks by first 100 characters where the user can click on a chunk in the list and have it displayed in the review section</span>
+                    </output>
+            </article>
+            <article id="chunk_strategy">
+                <menu class="uiLayoutMenu">
+                    <button 
+                    class="uiLayoutMenuControl"
+                    _="on mouseenter set *display 
+                    of next <div/> to 'flex'
+                    ">
+                        &#9635;
+                    </button>
+                    <div
+                    _="
+                    on mouseleave set *display
+                    of me to 'none'
+                    ">
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '32%'"
+                        >
+                            1/3
+                        </button>
+                        <button
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '49%'"
+                        >
+                            1/2
+                        </button>
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to '100%'"
+                        >
+                            full
+                        </button>   
+                        <button 
+                        class="color3"
+                        _="on click 
+                        set *width of the closest <article/>
+                        to 'auto'"
+                        >
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
+                <h2>Strategy and Parsing</h2>
+                <!--
+                    We should provide seamless integration with the <article id="storage"> from <section id="discovery">.  I.e. we can "view a stored documents actual raw content in "storage" but we can click "view chunks" button and it will automatically open up this "Chunk Review Area"-->
+                    <input
+                        type="text-entry"
+                    />
+                    <span> this is where we will actually perform "chunk break strategies" through regex/markdown parsing of the document currently under review to be chunked
+                    <output>
+                        <span>the output here is pushed more to the "review" section (where we can see the results of chunking preview/strateges), but actual "output" of this strategies section is the "rules" from the chunking process. We will share more about this via code examples/description from another working app with this concept already existing.</span>
+                    </output>
+            </article>
         </div>
     </section>
 
