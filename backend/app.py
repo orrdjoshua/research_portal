@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from .services.dev_events import heartbeat_stream
 from .settings import settings
 from .db import engine
+from .services.logging_bus import install_sse_logging, sse_logs
 
 APP_ROOT = Path(__file__).resolve().parents[1]  # chung_mung/
 ENTRY_HTML = APP_ROOT / "entry.html"
@@ -26,6 +27,11 @@ async def index():
     if ENTRY_HTML.exists():
         return FileResponse(ENTRY_HTML)
     return HTMLResponse("<h1>entry.html not found</h1>", status_code=404)
+
+@app.on_event("startup")
+async def _setup_logging_bus():
+    # Attach SSE logging handler to root and uvicorn.* loggers
+    install_sse_logging()
 
 
 @app.get("/api/ping", response_class=HTMLResponse)
@@ -47,6 +53,17 @@ async def sse_stream():
         "Connection": "keep-alive",
     }
     return StreamingResponse(heartbeat_stream(), media_type="text/event-stream", headers=headers)
+
+@app.get("/dev/logs/stream")
+async def logs_stream():
+    """
+    SSE stream of live logs (root + uvicorn.*). Dev-only usage.
+    """
+    headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+    }
+    return StreamingResponse(sse_logs(), media_type="text/event-stream", headers=headers)
 
 
 @app.get("/healthz")
