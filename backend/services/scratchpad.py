@@ -35,7 +35,7 @@ class ScratchItem:
     normalized_md: str
     created_at: str  # ISO8601
     page_count_hint: int  # heuristic (chars-based), may differ from true doc page count
-    committed: bool = False  # new: after DB commit, keep row but disable commit action
+    committed: bool = False  # after DB commit, keep row but disable commit action
 
 
 class ScratchpadStore:
@@ -164,6 +164,11 @@ class ScratchpadStore:
             self._load_if_needed_locked(sid)
             return any(not it.committed for it in self._by_sid.get(sid, {}).values())
 
+    def any_committed(self, sid: str) -> bool:
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            return any(it.committed for it in self._by_sid.get(sid, {}).values())
+
     def get(self, sid: str, item_id: str) -> Optional[ScratchItem]:
         with self._lock:
             self._load_if_needed_locked(sid)
@@ -223,6 +228,24 @@ class ScratchpadStore:
             if it:
                 it.committed = True
                 self._save_locked(sid)
+
+    def clear_committed(self, sid: str) -> int:
+        """
+        Remove only committed items for the SID (memory + disk).
+        Returns count removed.
+        """
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            bucket = self._by_sid.get(sid, {})
+            to_remove = [iid for iid, it in bucket.items() if it.committed]
+            for iid in to_remove:
+                try:
+                    self._md_path_for(sid, iid).unlink(missing_ok=True)  # type: ignore[arg-type]
+                except Exception:
+                    pass
+                bucket.pop(iid, None)
+            self._save_locked(sid)
+            return len(to_remove)
 
     def clear_all(self, sid: str) -> int:
         """

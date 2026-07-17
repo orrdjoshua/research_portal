@@ -284,6 +284,14 @@ to 'none'"
                             disabled>
                         Committed
                     </button>
+                    <button id="sp-clear-committed-btn"
+                            class="color1 disabled"
+                            hx-delete="/scratchpad/clear_committed"
+                            hx-target="#scratchpad-list"
+                            hx-swap="innerHTML"
+                            disabled>
+                        Remove committed
+                    </button>
                     <button id="sp-clear-all-btn"
                             class="danger disabled"
                             hx-delete="/scratchpad/clear_all"
