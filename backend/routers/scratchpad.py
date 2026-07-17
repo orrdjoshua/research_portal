@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -51,12 +50,32 @@ def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
         return filename
 
 
+def _render_actions_bar(sid: str) -> str:
+    """Render the global Scratch Pad actions (Commit All, Clear All) with enabled/disabled states."""
+    any_items = store.any_items(sid)
+    any_uncommitted = store.any_uncommitted(sid)
+    commit_disabled = "" if any_uncommitted else "disabled"
+    commit_label = "Commit All" if any_uncommitted else "Committed"
+    clear_disabled = "" if any_items else "disabled"
+    return (
+        f'<div id="sp-actions" class="sp-actions">'
+        f'  <button id="sp-commit-all-btn" class="color1{" disabled" if not any_uncommitted else ""}" '
+        f'          hx-post="/scratchpad/commit_all" hx-target="#scratchpad-list" hx-swap="none" {commit_disabled}>{commit_label}</button>'
+        f'  <button id="sp-clear-all-btn" class="danger{" disabled" if not any_items else ""}" '
+        f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
+        f'</div>'
+    )
+
+
 def _render_row(item: ScratchItem, sid: str) -> str:
     title_display = escape(item.title or _safe_default_title(item.filename, item.title))
     author = escape(item.author or "")
     pub_date = escape(item.pub_date or "")
     category = escape(item.category or "")
     notes = escape(item.notes or "")
+    committed_class = "btn-commit committed" if item.committed else "btn-commit"
+    committed_attr = "disabled" if item.committed else ""
+    committed_label = "Committed" if item.committed else "Commit"
     return (
         f'<div class="sp-row" id="sp-{item.id}" data-sp-id="{item.id}" data-sid="{sid}">'
         f'  <span class="title">'
@@ -69,8 +88,8 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'    <code>{escape(item.checksum_sha256[:12])}…</code></span>'
         f'  <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page=1" '
         f'          hx-target="#scratchpad-preview" hx-swap="innerHTML">Preview</button>'
-        f'  <button class="color1" hx-post="/scratchpad/item/{item.id}/commit" '
-        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Commit</button>'
+        f'  <button class="color1 {committed_class}" hx-post="/scratchpad/item/{item.id}/commit" '
+        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML" {committed_attr}>{committed_label}</button>'
         f'  <button class="danger" hx-delete="/scratchpad/item/{item.id}" '
         f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Remove</button>'
         f'  <div id="meta-{item.id}" class="sp-meta" style="display:none;margin-top:6px;">'
@@ -177,6 +196,22 @@ def _render_doc_row(doc: Document) -> str:
     )
 
 
+def _toast_html(lines: List[str]) -> str:
+    """
+    Build an auto-dismissing toast (5s fade) that resets on hover.
+    """
+    body = "".join(f"<div>{escape(line)}</div>" for line in lines)
+    return (
+        '<div class="toast autodismiss" '
+        '_="on animationend remove me '
+        '   on mouseenter remove .autodismiss from me then set my style.opacity to 1 '
+        '   on mouseleave add .autodismiss to me">'
+        f'<div class="title">Scratch Pad</div>{body}'
+        '<button class="close" _="on click remove the closest .toast">Close</button>'
+        '</div>'
+    )
+
+
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
     request: Request,
@@ -185,10 +220,10 @@ async def stage_local_files(
     title: Optional[str] = None,
 ) -> HTMLResponse:
     """
-    Stage one or more local files into the scratch pad:
-    - Validates and attempts conversion to Markdown in-memory.
-    - No DB or disk persistence.
-    - Returns rows to append to #scratchpad-list plus OOB toast and spinner clear.
+    Stage one or more local files into the scratch pad (persisted to data/tmp/scratchpad):
+    - Validates and converts to Markdown in-memory.
+    - Persists to disk per-SID for refresh survival.
+    - Returns rows to append to #scratchpad-list plus OOB toast and actions refresh.
     """
     sid = get_or_create_sid(request, response)
     logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
@@ -228,6 +263,7 @@ async def stage_local_files(
                 normalized_md=markdown,
                 created_at="",  # optional
                 page_count_hint=page_hint,
+                committed=False,
             )
             store.add(sid, item)
 
@@ -250,32 +286,26 @@ async def stage_local_files(
             }))
             # Continue with other files
 
-    # Build a toast summary (OOB) and clear spinner/status (OOB)
+    # Build a toast summary (OOB) and clear spinner (OOB)
     succ_count = len(success_files)
     fail_count = len(fail_files)
-    title_line = f"{succ_count} file{'s' if succ_count != 1 else ''} converted/sent successfully"
+    title_line = f"{succ_count} file{'s' if succ_count != 1 else ''} staged"
     if fail_count:
         title_line += f"; {fail_count} failed"
-
-    parts: List[str] = [f'<div class="toast" style="background:#333;color:#fff;padding:10px 12px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-top:8px;">'
-                        f'<strong>Scratch Pad:</strong> {escape(title_line)}']
+    lines = [title_line]
     if success_files:
-        succ_names = ", ".join(escape(n) for n in success_files)
-        parts.append(f'<div>Success: {succ_names}</div>')
+        lines.append(f"Success: {', '.join(success_files)}")
     if fail_files:
-        fail_names = ", ".join(escape(n) for n in fail_files)
-        parts.append(f'<div>Failed: {fail_names}</div>')
-    parts.append('<div style="margin-top:6px;"><button style="background:#555;color:#fff;border:0;padding:4px 8px;border-radius:4px;cursor:pointer;" '
-                 '_="on click remove the closest .toast">Close</button></div></div>')
-    toast_html = "".join(parts)
+        lines.append(f"Failed: {', '.join(fail_files)}")
+    toast_html = _toast_html(lines)
 
     oob = (
         '<div id="sp-status" hx-swap-oob="innerHTML"></div>'
         f'<div id="toast-container" hx-swap-oob="beforeend">{toast_html}</div>'
+        f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     )
 
     if not rows_html:
-        # Keep a light inline note plus the OOBs
         return HTMLResponse('<div class="note">No files staged (empty?)</div>' + oob, status_code=200)
 
     return HTMLResponse("".join(rows_html) + oob, status_code=200)
@@ -288,14 +318,16 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
 
     if not items:
         base = '<div class="sp-empty note">Scratch pad is empty</div>'
+        # refresh action bar even if empty
+        base += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
         return HTMLResponse(base)
 
     rows = "".join(_render_row(it, sid) for it in items)
-
-    # Rehydrate last preview (OOB innerHTML swap) if we have state and the item still exists
+    rows += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+    # Rehydrate last preview (OOB) if still valid
     lp = get_last_preview(sid)
     if lp:
-        item = store.get(sid, lp.item_id)
+        item = next((it for it in items if it.id == lp.item_id), None)
         if item:
             preview_html, _, _ = _render_preview_html(
                 item=item,
@@ -304,7 +336,6 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
                 per_chars=max(500, min(20000, lp.per_chars)),
                 mode=lp.mode if lp.mode in {"auto", "pdf", "chars"} else "auto",
             )
-            # OOB swap to #scratchpad-preview without disturbing the main target (#scratchpad-list)
             rows += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
 
     return HTMLResponse(rows)
@@ -332,7 +363,9 @@ def update_meta(
         "sid": sid, "item_id": item_id,
         "title": item.title, "author": item.author, "pub_date": item.pub_date, "category": item.category
     }))
-    return HTMLResponse(_render_row(item, sid), status_code=200)
+    # Also refresh global actions bar in case titles affect nothing (safe)
+    row = _render_row(item, sid) + f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+    return HTMLResponse(row, status_code=200)
 
 
 @router.get("/preview", response_class=HTMLResponse)
@@ -375,51 +408,26 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
     cleared = clear_last_preview_if(sid, item_id)
 
     logger.info("scratchpad.removed %s", json.dumps({"sid": sid, "item_id": item_id, "removed": bool(ok), "cleared_preview": cleared}))
+
     headers: Dict[str, str] = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
-    # Return empty body with 200 so hx-swap='outerHTML' removes only that row (localized update)
-    return HTMLResponse("", status_code=200, headers=headers)
+    # OOB refresh actions, and return empty body so hx-swap='outerHTML' removes only that row
+    body = f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+    if cleared:
+        body += '<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>'
+    return HTMLResponse(body, status_code=200, headers=headers)
 
 
-@router.post("/item/{item_id}/commit", response_class=HTMLResponse)
-def commit_item(
-    item_id: str,
-    request: Request,
-    response: Response,
-    db: Session = Depends(get_session),
-) -> HTMLResponse:
-    """
-    Persist the normalized Markdown of a scratchpad item into Postgres and disk:
-    - Create Document (source_type='scratch', mime='text/markdown', checksum of MD content)
-    - Create DocumentVersion v1 with normalized_path
-    - Write data/normalized/{doc_id}/v0001/source.md
-    - Create FileAsset(kind='normalized')
-    - Append a Docs row (OOB) and remove the scratchpad row (targeted)
-    - Clear preview if it referenced this item
-    """
-    sid = get_or_create_sid(request, response)
-    item = store.get(sid, item_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
-
+def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str) -> Document:
+    """Common commit logic: writes normalized file, creates rows, returns fresh Document."""
     md_bytes = item.normalized_md.encode("utf-8", "replace")
     md_sha = compute_sha256(md_bytes)
     size_bytes = len(md_bytes)
     display_title = (item.title or _safe_default_title(item.filename, item.title) or "Untitled")
 
-    # Dedupe by checksum of normalized MD (separate from raw ingest path)
+    # Dedupe by checksum of normalized MD
     existing = db.execute(select(Document).where(Document.checksum_sha256 == md_sha)).scalars().first()
     if existing:
-        logger.info("scratchpad.commit.duplicate %s", json.dumps({"sid": sid, "doc_id": str(existing.id)}))
-        # Remove scratch entry and clear preview if needed
-        store.remove(sid, item_id)
-        cleared = clear_last_preview_if(sid, item_id)
-        oob = []
-        # Append existing doc row OOB
-        oob.append(f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(existing)}</div>')
-        if cleared:
-            oob.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
-        headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
-        return HTMLResponse("".join(oob), status_code=200, headers=headers)
+        return existing
 
     # Create new rows
     doc = Document(
@@ -434,7 +442,7 @@ def commit_item(
     db.add(doc)
     db.flush()
 
-    ver = DocumentVersion(document_id=doc.id, version_number=1, notes="Committed from Scratch Pad")
+    ver = DocumentVersion(document_id=doc.id, version_number=1, notes=source_note)
     db.add(ver)
     db.flush()
     doc.head_version_id = ver.id
@@ -457,18 +465,115 @@ def commit_item(
     db.add(asset)
     db.commit()
     db.refresh(doc)
+    return doc
 
-    logger.info("scratchpad.committed %s", json.dumps({"sid": sid, "item_id": item_id, "doc_id": str(doc.id)}))
 
-    # Remove from scratch store and clear preview pointer if needed
-    store.remove(sid, item_id)
+@router.post("/item/{item_id}/commit", response_class=HTMLResponse)
+def commit_item(
+    item_id: str,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Commit a single scratchpad item to DB/disk, but keep the row and mark it as committed.
+    Also append a Docs row (OOB), refresh actions, and clear preview if it matched.
+    """
+    sid = get_or_create_sid(request, response)
+    item = store.get(sid, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    doc = _commit_scratch_item_to_db(db, item, source_note="Committed from Scratch Pad")
+    # Mark committed (even if it was a duplicate, we still mark the row to avoid re-commit spam)
+    store.mark_committed(sid, item_id)
+
+    # Clear preview if it referenced this item
     cleared = clear_last_preview_if(sid, item_id)
+    headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
 
-    # Build OOB: append docs table row; optionally clear preview
-    oob_parts: List[str] = [f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(doc)}</div>']
+    # Build OOB updates: docs row, actions, optional preview clear, and a toast
+    oob_parts: List[str] = [
+        f'<div id="docs-table" hx-swap-oob="beforeend">{_render_doc_row(doc)}</div>',
+        f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>',
+        f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed: {escape(item.title or item.filename)}"])}</div>',
+    ]
     if cleared:
         oob_parts.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
 
-    headers = {"HX-Trigger": json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})}
-    # Main target (#sp-<id>) is removed via hx-swap='outerHTML' by returning an empty body
-    return HTMLResponse("".join(oob_parts), status_code=200, headers=headers)
+    # Main body replaces the row to show "Committed"
+    row_html = _render_row(store.get(sid, item_id), sid)
+    return HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
+
+
+@router.post("/commit_all", response_class=HTMLResponse)
+def commit_all(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Commit all uncommitted items; update rows to 'Committed'; append docs rows OOB; batch toast; refresh actions.
+    """
+    sid = get_or_create_sid(request, response)
+    items = store.list_items(sid)
+    to_commit = [it for it in items if not it.committed]
+    if not to_commit:
+        # No-op; still update actions to ensure proper disabled label
+        body = f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+        body += f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html(["No uncommitted items"])}</div>'
+        return HTMLResponse(body, status_code=200)
+
+    updated_rows: List[str] = []
+    docs_rows: List[str] = []
+    preview_cleared = False
+    lp = get_last_preview(sid)
+
+    for it in to_commit:
+        doc = _commit_scratch_item_to_db(db, it, source_note="Committed (batch) from Scratch Pad")
+        store.mark_committed(sid, it.id)
+        docs_rows.append(_render_doc_row(doc))
+        # Row update OOB via outerHTML
+        updated_rows.append(f'<div id="sp-{it.id}" hx-swap-oob="outerHTML">{_render_row(store.get(sid, it.id), sid)}</div>')
+        if lp and lp.item_id == it.id:
+            preview_cleared = True
+
+    oob = []
+    # OOB per-row updates
+    oob.extend(updated_rows)
+    # OOB docs table append (batch)
+    if docs_rows:
+        oob.append(f'<div id="docs-table" hx-swap-oob="beforeend">{"".join(docs_rows)}</div>')
+    # OOB refresh actions
+    oob.append(f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>')
+    # OOB preview clear if needed
+    if preview_cleared:
+        oob.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+    # Batch toast
+    oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed {len(to_commit)} item(s)"])}</div>')
+
+    # No main body needed; rely on OOB updates (hx-swap='none' on the button)
+    return HTMLResponse("".join(oob), status_code=200)
+
+
+@router.delete("/clear_all", response_class=HTMLResponse)
+def clear_all(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Clear all scratchpad items for SID (memory + disk), reset preview, and toast.
+    """
+    sid = get_or_create_sid(request, response)
+    count = store.clear_all(sid)
+    logger.info("scratchpad.cleared_all %s", json.dumps({"sid": sid, "count": count}))
+
+    body = []
+    # Replace list with empty note (main target is #scratchpad-list)
+    body.append('<div class="sp-empty note">Scratch pad is empty</div>')
+    # OOB: clear preview, refresh actions, toast
+    body.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+    body.append(f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>')
+    body.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Cleared {count} item(s)"])}</div>')
+
+    return HTMLResponse("".join(body), status_code=200)
