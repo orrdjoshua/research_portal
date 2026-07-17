@@ -10,6 +10,7 @@ from .services.dev_events import heartbeat_stream
 from .settings import settings
 from .db import engine
 from .services.logging_bus import install_sse_logging, sse_logs
+from .routers.docs import router as docs_router, ingest_router as ingest_router
 
 APP_ROOT = Path(__file__).resolve().parents[1]  # chung_mung/
 ENTRY_HTML = APP_ROOT / "entry.html"
@@ -17,6 +18,10 @@ STATIC_DIR = APP_ROOT / "static"
 
 app = FastAPI(title="Research Portal Backend", version="0.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# Routers
+app.include_router(docs_router)
+app.include_router(ingest_router)
 
 
 @app.get("/", response_class=HTMLResponse)
