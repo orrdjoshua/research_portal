@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from math import ceil
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import Request, Response
 
 
 PAGE_CHARS_DEFAULT = 4000
+
+# Project roots for persistence
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
+SCRATCH_ROOT = PROJECT_ROOT / "data" / "tmp" / "scratchpad"
 
 
 @dataclass
@@ -29,32 +35,153 @@ class ScratchItem:
     normalized_md: str
     created_at: str  # ISO8601
     page_count_hint: int  # heuristic (chars-based), may differ from true doc page count
+    committed: bool = False  # new: after DB commit, keep row but disable commit action
 
 
 class ScratchpadStore:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._by_sid: Dict[str, Dict[str, ScratchItem]] = {}
+        self._loaded_from_disk: Dict[str, bool] = {}
+
+    # ---------- Disk persistence helpers ----------
+
+    def _sid_dir(self, sid: str) -> Path:
+        return SCRATCH_ROOT / sid
+
+    def _items_dir(self, sid: str) -> Path:
+        return self._sid_dir(sid) / "items"
+
+    def _manifest_path(self, sid: str) -> Path:
+        return self._sid_dir(sid) / "manifest.json"
+
+    def _ensure_dirs(self, sid: str) -> None:
+        self._items_dir(sid).mkdir(parents=True, exist_ok=True)
+
+    def _md_path_for(self, sid: str, item_id: str) -> Path:
+        return self._items_dir(sid) / f"{item_id}.md"
+
+    def _save_locked(self, sid: str) -> None:
+        """
+        Save current SID bucket to disk: manifest.json + per-item md files.
+        Call only while holding self._lock.
+        """
+        bucket = self._by_sid.get(sid, {})
+        self._ensure_dirs(sid)
+        # Write per-item md files and construct manifest
+        manifest_items: List[Dict] = []
+        for it in bucket.values():
+            md_path = self._md_path_for(sid, it.id)
+            md_path.write_text(it.normalized_md, encoding="utf-8")
+            # store metadata without normalized_md body
+            d = asdict(it)
+            d.pop("normalized_md", None)
+            d["md_filename"] = md_path.name
+            manifest_items.append(d)
+        manifest = {"sid": sid, "items": manifest_items}
+        self._manifest_path(sid).write_text(json.dumps(manifest, ensure_ascii=False, indent=0), encoding="utf-8")
+
+    def _load_if_needed_locked(self, sid: str) -> None:
+        if self._loaded_from_disk.get(sid):
+            return
+        man = self._manifest_path(sid)
+        if not man.exists():
+            self._loaded_from_disk[sid] = True
+            return
+        try:
+            data = json.loads(man.read_text(encoding="utf-8"))
+            items = {}
+            for rec in data.get("items", []):
+                md_filename = rec.get("md_filename")
+                md_path = self._items_dir(sid) / (md_filename or f"{rec.get('id','')}.md")
+                md_text = ""
+                try:
+                    md_text = md_path.read_text(encoding="utf-8")
+                except Exception:
+                    md_text = ""
+                it = ScratchItem(
+                    id=rec["id"],
+                    filename=rec.get("filename") or "upload",
+                    title=rec.get("title"),
+                    author=rec.get("author"),
+                    pub_date=rec.get("pub_date"),
+                    category=rec.get("category"),
+                    notes=rec.get("notes"),
+                    size_bytes=int(rec.get("size_bytes") or 0),
+                    mime_type=rec.get("mime_type") or "application/octet-stream",
+                    checksum_sha256=rec.get("checksum_sha256") or "",
+                    normalized_md=md_text,
+                    created_at=rec.get("created_at") or "",
+                    page_count_hint=int(rec.get("page_count_hint") or 1),
+                    committed=bool(rec.get("committed", False)),
+                )
+                items[it.id] = it
+            self._by_sid[sid] = items
+        finally:
+            self._loaded_from_disk[sid] = True
+
+    def _delete_disk_sid(self, sid: str) -> None:
+        try:
+            sd = self._sid_dir(sid)
+            if sd.exists():
+                # best-effort recursive delete
+                for p in sorted(sd.rglob("*"), reverse=True):
+                    try:
+                        p.unlink()
+                    except IsADirectoryError:
+                        try:
+                            p.rmdir()
+                        except Exception:
+                            pass
+                try:
+                    sd.rmdir()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+    # ---------- API: mutate & query ----------
 
     def add(self, sid: str, item: ScratchItem) -> None:
         with self._lock:
+            self._load_if_needed_locked(sid)
             bucket = self._by_sid.setdefault(sid, {})
             bucket[item.id] = item
+            self._save_locked(sid)
 
     def list_items(self, sid: str) -> List[ScratchItem]:
         with self._lock:
+            self._load_if_needed_locked(sid)
             return list(self._by_sid.get(sid, {}).values())
+
+    def any_items(self, sid: str) -> bool:
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            return bool(self._by_sid.get(sid))
+
+    def any_uncommitted(self, sid: str) -> bool:
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            return any(not it.committed for it in self._by_sid.get(sid, {}).values())
 
     def get(self, sid: str, item_id: str) -> Optional[ScratchItem]:
         with self._lock:
+            self._load_if_needed_locked(sid)
             return self._by_sid.get(sid, {}).get(item_id)
 
     def remove(self, sid: str, item_id: str) -> bool:
         with self._lock:
+            self._load_if_needed_locked(sid)
             bucket = self._by_sid.get(sid)
             if not bucket or item_id not in bucket:
                 return False
+            # delete md file too
+            try:
+                self._md_path_for(sid, item_id).unlink(missing_ok=True)  # type: ignore[arg-type]
+            except Exception:
+                pass
             del bucket[item_id]
+            self._save_locked(sid)
             return True
 
     def update_meta(
@@ -69,6 +196,7 @@ class ScratchpadStore:
         notes: Optional[str] = None,
     ) -> Optional[ScratchItem]:
         with self._lock:
+            self._load_if_needed_locked(sid)
             bucket = self._by_sid.get(sid)
             if not bucket:
                 return None
@@ -85,7 +213,30 @@ class ScratchpadStore:
                 item.category = category
             if notes is not None:
                 item.notes = notes
+            self._save_locked(sid)
             return item
+
+    def mark_committed(self, sid: str, item_id: str) -> None:
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            it = self._by_sid.get(sid, {}).get(item_id)
+            if it:
+                it.committed = True
+                self._save_locked(sid)
+
+    def clear_all(self, sid: str) -> int:
+        """
+        Remove every scratch item for the SID (memory + disk).
+        Returns count removed.
+        """
+        with self._lock:
+            self._load_if_needed_locked(sid)
+            count = len(self._by_sid.get(sid, {}))
+            self._by_sid.pop(sid, None)
+            self._loaded_from_disk.pop(sid, None)
+            # delete disk folder
+            self._delete_disk_sid(sid)
+            return count
 
 
 store = ScratchpadStore()
