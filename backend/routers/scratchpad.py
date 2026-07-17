@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional
@@ -267,5 +266,5 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
     sid = get_or_create_sid(request, response)
     ok = store.remove(sid, item_id)
     logger.info("scratchpad.removed %s", json.dumps({"sid": sid, "item_id": item_id, "removed": bool(ok)}))
-    # Return empty with 204 so HTMX can swap outerHTML to nothing (row removed)
-    return HTMLResponse(status_code=204)
+    # Return empty body with 200 so hx-swap='outerHTML' replaces the row with nothing (deletes it)
+    return HTMLResponse("", status_code=200)
