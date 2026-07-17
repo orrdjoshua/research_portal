@@ -3,11 +3,13 @@ import asyncio
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from .services.dev_events import heartbeat_stream
 
 APP_ROOT = Path(__file__).resolve().parents[1]  # chung_mung/
 ENTRY_HTML = APP_ROOT / "entry.html"
+STATIC_DIR = APP_ROOT / "static"
 
 app = FastAPI(title="Research Portal Backend", version="0.1.0")
 
