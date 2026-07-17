@@ -20,6 +20,7 @@ from ..services.scratchpad import (
     paginate_md,
     store,
 )
+from ..services.ui_state import get_last_preview, set_last_preview, clear_last_preview_if
 
 logger = logging.getLogger("scratchpad")
 
@@ -75,6 +76,70 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'  </div>'
         f'</div>'
     )
+
+
+def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
+    """
+    Attempt to split normalized_md produced by converter's PDF path.
+    Heuristic: look for headings like '## Page N' as hard boundaries.
+    """
+    lines = md.splitlines(keepends=True)
+    pages: List[List[str]] = []
+    current: List[str] = []
+    for ln in lines:
+        if ln.startswith("## Page "):
+            if current:
+                pages.append(current)
+            current = [ln]
+        else:
+            current.append(ln)
+    if current:
+        pages.append(current)
+    if len(pages) <= 1:
+        return None
+    return ["".join(p).strip() for p in pages]
+
+
+def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int, mode: str) -> tuple[str, int, int]:
+    """
+    Returns (html, normalized_page, total_pages) for the preview content.
+    """
+    total_pages = 1
+    content = ""
+
+    if mode in ("auto", "pdf"):
+        pdf_pages = _split_pdf_pages_if_possible(item.normalized_md)
+        if pdf_pages:
+            total_pages = max(1, len(pdf_pages))
+            page = max(1, min(page, total_pages))
+            content = pdf_pages[page - 1]
+        elif mode == "pdf":
+            # Forced PDF mode but could not split; fall back to chars
+            content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
+        else:
+            # auto but not PDF-like content
+            content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
+    else:
+        content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
+
+    prev_page = max(1, page - 1)
+    next_page = min(total_pages, page + 1)
+    disabled_prev = "disabled" if page <= 1 else ""
+    disabled_next = "disabled" if page >= total_pages else ""
+
+    html = (
+        f'<div class="sp-preview" data-sp-id="{item.id}">'
+        f'  <div class="nav">'
+        f'    <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page={prev_page}&per_chars={per_chars}&mode={mode}" '
+        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_prev}>Prev</button>'
+        f'    <span>Page {page} / {total_pages}</span>'
+        f'    <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page={next_page}&per_chars={per_chars}&mode={mode}" '
+        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_next}>Next</button>'
+        f'  </div>'
+        f'  <div class="content" style="white-space: pre-wrap;">{escape(content)}</div>'
+        f'</div>'
+    )
+    return html, page, total_pages
 
 
 @router.post("/local", response_class=HTMLResponse)
@@ -153,9 +218,30 @@ async def stage_local_files(
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
+
     if not items:
-        return HTMLResponse('<div class="sp-empty note">Scratch pad is empty</div>')
-    return HTMLResponse("".join(_render_row(it, sid) for it in items))
+        base = '<div class="sp-empty note">Scratch pad is empty</div>'
+        # Attempt preview restore if state refers to an existing (though list is empty => nothing to restore)
+        return HTMLResponse(base)
+
+    rows = "".join(_render_row(it, sid) for it in items)
+
+    # Rehydrate last preview (OOB innerHTML swap) if we have state and the item still exists
+    lp = get_last_preview(sid)
+    if lp:
+        item = store.get(sid, lp.item_id)
+        if item:
+            preview_html, _, _ = _render_preview_html(
+                item=item,
+                sid=sid,
+                page=max(1, lp.page),
+                per_chars=max(500, min(20000, lp.per_chars)),
+                mode=lp.mode if lp.mode in {"auto", "pdf", "chars"} else "auto",
+            )
+            # OOB swap to #scratchpad-preview without disturbing the main target (#scratchpad-list)
+            rows += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
+
+    return HTMLResponse(rows)
 
 
 @router.post("/item/{item_id}/meta", response_class=HTMLResponse)
@@ -183,28 +269,6 @@ def update_meta(
     return HTMLResponse(_render_row(item, sid), status_code=200)
 
 
-def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
-    """
-    Attempt to split normalized_md produced by converter's PDF path.
-    Heuristic: look for headings like '## Page N' as hard boundaries.
-    """
-    lines = md.splitlines(keepends=True)
-    pages: List[List[str]] = []
-    current: List[str] = []
-    for ln in lines:
-        if ln.startswith("## Page "):
-            if current:
-                pages.append(current)
-            current = [ln]
-        else:
-            current.append(ln)
-    if current:
-        pages.append(current)
-    if len(pages) <= 1:
-        return None
-    return ["".join(p).strip() for p in pages]
-
-
 @router.get("/preview", response_class=HTMLResponse)
 def preview(
     request: Request,
@@ -220,52 +284,30 @@ def preview(
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
-    total_pages = 1
-    content = ""
+    preview_html, page_norm, total_pages = _render_preview_html(
+        item=item,
+        sid=real_sid,
+        page=page,
+        per_chars=per_chars,
+        mode=mode,
+    )
 
-    if mode in ("auto", "pdf"):
-        pdf_pages = _split_pdf_pages_if_possible(item.normalized_md)
-        if pdf_pages:
-            total_pages = max(1, len(pdf_pages))
-            page = max(1, min(page, total_pages))
-            content = pdf_pages[page - 1]
-        elif mode == "pdf":
-            # Forced PDF mode but could not split; fall back to chars
-            content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
-        else:
-            # auto but not PDF-like content
-            content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
-    else:
-        content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
-
-    prev_page = max(1, page - 1)
-    next_page = min(total_pages, page + 1)
-    disabled_prev = "disabled" if page <= 1 else ""
-    disabled_next = "disabled" if page >= total_pages else ""
+    # Record last preview state for refresh restoration
+    set_last_preview(real_sid, item_id=id, page=page_norm, per_chars=per_chars, mode=mode)
 
     logger.info("scratchpad.preview %s", json.dumps({
-        "sid": real_sid, "item_id": id, "page": page, "total_pages": total_pages, "mode": mode, "per_chars": per_chars
+        "sid": real_sid, "item_id": id, "page": page_norm, "total_pages": total_pages, "mode": mode, "per_chars": per_chars
     }))
-
-    html = (
-        f'<div class="sp-preview" data-sp-id="{id}">'
-        f'  <div class="nav">'
-        f'    <button hx-get="/scratchpad/preview?id={id}&sid={real_sid}&page={prev_page}&per_chars={per_chars}&mode={mode}" '
-        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_prev}>Prev</button>'
-        f'    <span>Page {page} / {total_pages}</span>'
-        f'    <button hx-get="/scratchpad/preview?id={id}&sid={real_sid}&page={next_page}&per_chars={per_chars}&mode={mode}" '
-        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_next}>Next</button>'
-        f'  </div>'
-        f'  <div class="content" style="white-space: pre-wrap;">{escape(content)}</div>'
-        f'</div>'
-    )
-    return HTMLResponse(html, status_code=200)
+    return HTMLResponse(preview_html, status_code=200)
 
 
 @router.delete("/item/{item_id}", response_class=HTMLResponse)
 def remove_item(item_id: str, request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     ok = store.remove(sid, item_id)
-    logger.info("scratchpad.removed %s", json.dumps({"sid": sid, "item_id": item_id, "removed": bool(ok)}))
-    # Return empty body with 200 so hx-swap='outerHTML' replaces the row with nothing (deletes it)
+    # Clear last preview if we just removed the currently previewed item
+    cleared = clear_last_preview_if(sid, item_id)
+
+    logger.info("scratchpad.removed %s", json.dumps({"sid": sid, "item_id": item_id, "removed": bool(ok), "cleared_preview": cleared}))
+    # Return empty body with 200 so hx-swap='outerHTML' removes only that row (localized update)
     return HTMLResponse("", status_code=200)
