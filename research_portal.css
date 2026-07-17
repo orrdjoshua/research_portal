@@ -17,6 +17,22 @@ body {
     border: 1px dashed #aaa; 
     padding: 0.5rem; 
 }
+
+#main_nav {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    justify-content: center;
+    background-color: powderblue;
+    border: 1px solid #ccc;
+}
+
+.navList {
+    list-style-type: none;
+    display: flex;
+    flex-flow: row wrap;
+    gap: 1em;
+}
         
 .note { 
     color: #666; 
