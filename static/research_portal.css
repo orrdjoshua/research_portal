@@ -2,7 +2,197 @@ body {
     font-family: system-ui, Arial, sans-serif;
     width: auto;
     min-width: 0;
+    max-width: 100vw;
+    margin: 0;
+    padding: 0;
 }
+
+/* NAV STUFF */
+
+#main_nav {
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+    background-color: powderblue;
+    border-width: 1px 1px 3px 1px;
+    border-style: solid;
+    border-color:#aaa;
+    display: inline-flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    padding: .5em;
+    width: 100%;
+}
+
+#main_nav > ul > li > button {
+    font-weight: bold;
+}
+
+.navListRow {
+    list-style-type: none;
+    display: flex;
+    flex-flow: row wrap;
+    padding: 0;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    width: auto;
+    flex: 0 0 auto;
+    gap: .25em;
+}
+    
+.sectionNav {
+    position: relative;
+    display: flex;
+    flex-flow: row;
+    justify-content: flex-start;
+}
+
+/* SECTION STUFF */
+
+h1 {
+    margin: 0;
+}
+
+section {
+    box-sizing: border-box;
+    padding: 0;
+    margin: 1em;
+    display: inline-flex;
+    flex-flow: column wrap;
+    flex: 1 1 auto;
+    background-color: rgb(223, 232, 240);
+    border-width: 4px 1px 1px 1px;
+    border-style: solid;
+    border-color: rgb(143, 143, 143);
+    width: auto;
+    min-width: 0;
+
+}
+
+.sectionHeader {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    gap: .5em;
+    font-size: 1.25em;
+}
+
+.sectionHeaderWrap {
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-flow: row;
+    padding: .5em .5em;
+    gap: .5em;}
+
+.break-flex {
+    width: 100%;
+}
+
+/* GENERAL & UTILITY */ 
+.note { 
+    color: #666; 
+}
+    
+/* BUTTONS */
+
+button { 
+    padding: 0.4rem 0.8rem;
+    background-color: transparent;
+    border-width: 0 1px;
+    border-color: rgb(119, 119, 119);
+    border-style: solid;
+}
+
+button:hover {
+    background-color: lightgray;
+}
+
+.color1 {
+}
+.color3 {
+    padding: .25em;
+    margin: 0;
+    background-color: rgb(238, 219, 185);
+    border: 1px solid gray;
+}
+
+.color3:hover {
+    background-color: rgb(174, 163, 145);
+}
+
+nav > button {
+    border: none;
+    background-color: none;
+}
+
+
+/* ARTICLES STUFF */
+
+
+.articlesArea {
+    display: flex;
+    flex-flow: row wrap;
+}
+
+.articleHeaderWrap {
+        box-sizing: border-box;
+        position: relative;
+        display: flex;
+        flex-flow: row;
+        padding: .25em;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 1em;
+}
+
+article {
+    box-sizing: border-box;
+    position: relative;
+    border: 1px solid black;
+    padding: 0 1em 1em 1em;
+    flex: 1 1 auto;
+}
+
+h2 { 
+    font-size: 1em;
+    padding: 0;
+    margin: 0;
+}
+
+
+/* LAYOUT MENU */
+
+.uiLayoutMenu {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+}
+.uiLayoutMenu > div {
+    position: absolute;
+    display: none;
+    flex-direction: row;
+}
+
+.uiLayoutMenuControl {
+    font-size: 1.5em;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border: 0;
+}
+
+/* BY ID */
 
 #dev_panel { 
     margin-top: 1rem;
@@ -17,113 +207,4 @@ body {
     overflow: auto; 
     border: 1px dashed #aaa; 
     padding: 0.5rem; 
-}
-
-#main_nav {
-    position: sticky;
-    top: 0;
-    left: 0;
-    background-color: powderblue;
-    border: 1px solid #ccc;
-    display: inline-flex;
-    flex-flow: row wrap;
-    align-items: center;
-    justify-content: center;
-    z-index: 10;
-    padding: 0 1em 0 1em;
-    width: 100%;
-}
-
-#main_nav > button {
-    flex: 0 1 auto;
-}
-
-.navListRow {
-    list-style-type: none;
-    display: flex;
-    flex-flow: row wrap;
-    gap: 0;
-    justify-content: center;
-    align-items: center;
-    margin: 0;
-    padding: .5em;
-    width: auto;
-    flex: 0 0 auto;
-}
-    
-.sectionNav {
-    display: flex;
-    flex-flow: row;
-}
-
-.sectionHeader {
-    display: flex;
-    flex-flow: row wrap;
-    align-items: center;
-    padding: .25em 1em;
-    margin: 0;
-    gap: .5em;
-    font-size: 1.25em;
-}
-
-.sectionHeaderWrap {
-    display: flex;
-    flex-flow: row;
-}
-
-.break-flex {
-    width: 100%;
-}
-
-.note { 
-    color: #666; 
-}
-          
-button { 
-    padding: 0.4rem 0.8rem;
-}
-
-nav > button {
-    border: none;
-    background-color: none;
-}
-
-section {
-    display: inline-flex;
-    flex-flow: column wrap;
-    flex: 1 1 auto;
-    background-color: rgb(223, 232, 240);
-    border: 1px solid black;
-    border-radius: 10px;
-    width: auto;
-    min-width: 0;
-}
-
-.articlesArea {
-    display: flex;
-    flex-flow: row wrap;
-}
-
-article {
-    position: relative;
-    border: 1px solid black;
-    padding: 0 1em 1em 1em;
-    flex: 1 1 auto;
-}
-
-.uiLayoutMenu {
-    display: flex;
-    flex-direction: row;
-    position: absolute;
-    top: 0;
-    left: 0;
-    gap: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.color3 {
-    padding: .25em;
-    margin: 0;
 }
