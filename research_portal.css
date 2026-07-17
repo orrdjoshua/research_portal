@@ -22,7 +22,6 @@ body {
     position: sticky;
     top: 0;
     width: 100%;
-    justify-content: center;
     background-color: powderblue;
     border: 1px solid #ccc;
 }
@@ -32,6 +31,7 @@ body {
     display: flex;
     flex-flow: row wrap;
     gap: 1em;
+    justify-content: center;
 }
         
 .note { 
