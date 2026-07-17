@@ -11,6 +11,6 @@ async def heartbeat_stream():
         counter += 1
         ts = datetime.now(timezone.utc).isoformat()
         html = f"<div>Heartbeat {counter} — {ts}</div>"
-        # SSE format: event + data + blank line
-        yield f"event: message\ndata: {html}\n\n"
+        # SSE v4: unnamed messages are swapped by hx-sse automatically
+        yield f"data: {html}\n\n"
         await asyncio.sleep(2)
