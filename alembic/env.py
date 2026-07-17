@@ -15,6 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Load app settings and metadata
 from backend.settings import settings  # noqa: E402
 from backend.db import Base  # noqa: E402
+import backend.models  # noqa: E402, F401  # ensure models are imported so tables are registered
 import backend.models  # noqa: F401  # ensure models are imported so tables are registered
 
 # this is the Alembic Config object, which provides access to the values within the .ini file in use.
