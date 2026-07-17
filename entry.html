@@ -219,15 +219,11 @@ to 'none'"
                       hx-target="#scratchpad-list"
                       hx-swap="beforeend"
                       enctype="multipart/form-data"
-                      _="on htmx:afterRequest call me.reset()">
+                      _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status then on htmx:afterRequest call me.reset()">
                   <input type="file" name="files" multiple required />
                   <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
-                <div id="local-sse"
-                     hx-sse:connect="/dev/logs/stream?contains=scratchpad."
-                     hx-swap="beforeend">
-                  <div class="note">Listening for scratchpad events…</div>
-                </div>
+                <div id="sp-status" class="note">Idle</div>
             </article>
 
             <article id="site-search">
@@ -874,14 +870,16 @@ to 'none'"
                         <div 
                         id="sse_heartbeat"
                         hx-sse:connect="/dev/events/stream"
-                        hx-swap="beforeend">
-                            <div class="note">
-                                Connecting heartbeat…
+                        hx-on:heartbeat="set #heartbeat-orb.style.transform to 'scale(1.5)'; set #heartbeat-orb.style.opacity to '1.0'; wait 200ms; set #heartbeat-orb.style.transform to 'scale(1.0)'; set #heartbeat-orb.style.opacity to '0.7'">
+                            <div class="heartbeat-indicator">
+                                <span id="heartbeat-orb" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4caf50;opacity:0.7;transition:transform 0.2s ease, opacity 0.2s ease;"></span>
+                                <span style="margin-left:8px;">Heartbeat</span>
                             </div>
                         </div>
             </article>
         </div>
     </section>
 
+    <div id="toast-container" style="position:fixed;bottom:16px;right:16px;z-index:9999;max-width:40ch;"></div>
 </body>
 </html>
