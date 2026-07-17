@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="/htmx.min.js"></script>
     <script src="/static/htmx.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hyperscript.org@0.9.93/dist/_hyperscript.min.js" integrity="sha384-/6HsqTiz02YfFBUhzTwlH/yxe68DhfnkdHiWytM3nxAzs/yvG+3FZY0f4KLnNoov" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/htmx.org/dist/ext/json-enc.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/static/research_portal.css">
@@ -15,6 +17,9 @@ to 'none'"
 >
 
     <nav id="main_nav">
+        <ul class="navList">
+            <li>
+                <button _="on click hide #discovery">
         <ul class="navListRow">
             <li>
                 <button 
@@ -52,6 +57,8 @@ to 'none'"
     </nav>
 
     <section id="discovery">
+        <h1>Discovery & Storage</h1>
+    </section>
         <div class="sectionHeaderWrap">
             <menu class="uiLayoutMenu">
                 <button 
@@ -226,15 +233,16 @@ to 'none'"
                     </menu>
                     <h2>Upload local file(s) to database</h2>
                 </div>
-                    <button>browse for files</button>
-                    <output>warning: replace list with new selections or add to current list?</output>
-                    <output>
-                        <ul>
-                            list of files goes here
-                            <li>as selected</li>
-                            <li>and added to</li>
-                        </ul>
-                    </output>
+                <!-- rp:component=UploadForm intent='Upload files and get a row on success' inputs='file,title' outputs='doc_row_html' -->
+                <form id="upload-form"
+                      hx-post="/docs/upload"
+                      hx-target="#docs-table"
+                      hx-swap="beforeend"
+                      enctype="multipart/form-data">
+                  <input type="file" name="file" required />
+                  <input type="text" name="title" placeholder="Title (optional)" />
+                  <button type="submit" class="color1">Upload</button>
+                </form>
             </article>
 
             <article id="site-search">
@@ -287,11 +295,16 @@ to 'none'"
                 </menu>
                 <div> status area showing search processes/etc. </div>
                 <h2>Enter a direct URL link for a file/document</h2>
-                    <input
-                        type="text"
-                        id="direct-link"
-                        size="10"
-                    />
+                <!-- rp:component=IngestFromURL intent='Fetch a remote file and append a DocsTable row' inputs='url,title' outputs='doc_row_html' -->
+                <form id="ingest-form"
+                      hx-post="/ingest/web"
+                      hx-ext="json-enc"
+                      hx-target="#docs-table"
+                      hx-swap="beforeend">
+                  <input type="url" name="url" placeholder="https://example.com/file.pdf" required />
+                  <input type="text" name="title" placeholder="Title (optional)" />
+                  <button type="submit" class="color1">Fetch &amp; Add</button>
+                </form>
                 <h2>Search a site for all public files:</h2>
                     <input
                         type="text"
@@ -465,6 +478,13 @@ to 'none'"
                 <ul id="database">
                     <p>List of items in database along with various catgories, flags, statuses, etc. (i.e. times, dates, authorship, user-defined catgories, has-been-chunked (or not), etc.)</p>
                 </ul>
+                <!-- rp:component=DocsTable intent='List uploaded docs with status' -->
+                <div id="docs-table"
+                     hx-get="/docs/list"
+                     hx-trigger="load"
+                     hx-swap="innerHTML">
+                  <div class="note">Loading docs…</div>
+                </div>
             </article>
         </div>
     </section>
@@ -867,4 +887,3 @@ to 'none'"
 
 </body>
 </html>
-
