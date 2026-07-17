@@ -17,3 +17,4 @@ class Document(Base):
     status = sa.Column(sa.String(32), nullable=False, server_default=sa.text("'ingested'"))
     created_at = sa.Column(sa.TIMESTAMP(timezone=True), nullable=False, server_default=sa.text("now()"))
     updated_at = sa.Column(sa.TIMESTAMP(timezone=True), nullable=False, server_default=sa.text("now()"))
+    head_version_id = sa.Column(UUID(as_uuid=True), sa.ForeignKey("document_version.id"), nullable=True)
