@@ -38,7 +38,11 @@ body {
     color: #666; 
 }
 
-.toggled {
+.visible-block {
+    display: block;
+}
+
+.no-display {
     display: none;
 }
         
