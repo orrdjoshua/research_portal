@@ -123,6 +123,6 @@ async def sse_logs(predicate: Optional[Callable[[Dict], bool]] = None):
             if predicate is not None and not predicate(ev):
                 continue
             html = _render_log_html(ev)
-            yield f"event: message\ndata: {html}\n\n"
+            yield f"data: {html}\n\n"
     finally:
         _bus.unsubscribe(q)
