@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="/htmx.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="research_portal.css">
+    <title>Research Portal</title>
+</head>
+<body>
+
+    <nav id="main_nav">
+        <ul>Panes</ul>
+            <li>
+                <a href="#">Discovery & Storage</a>
+            </li>
+            <li>
+                <a href="#">Review & Chunking</a>
+            </li>
+            <li>
+                <a href="#">Query & Records</a>
+            </li>
+            <li>
+                <a href="#">Jobs & Activity & Dev Panel</a>
+            </li>
+    </nav>
+
+    <section>
+        <h1>Discovery & Storage</h1>
+    </section>>
+
+    <section>
+        <h1>Review & Chunking</h1>
+    </section>
+
+    <section>
+        <h1>Query & Records</h1>
+    </section>
+    
+    <section>
+        <h1>Jobs & Activity & Dev Panel</h1>
+
+        <article id="dev_panel">
+
+            <h2>HTMX Test Panel</h2>
+
+                <button 
+                id="btn_ping" 
+                hx-get="/api/ping" hx-target="#htmx_result" hx-swap="innerHTML"
+                >
+                    Ping /api/ping
+                </button>
+
+                <div 
+                id="htmx_result" 
+                class="note"
+                >
+                    Click the button to send an HTMX request.
+                </div>
+
+                <h3>Server Events (SSE)</h3>
+
+                    <div 
+                    id="sse_stream" 
+                    hx-ext="sse" 
+                    sse-connect="/dev/events/stream" sse-swap="message"
+                    >
+                        <div class="note">
+                            Connecting to /dev/events/stream ...
+                        </div>
+                    </div>
+        </article>
+    </section>
+</body>
+</html>
