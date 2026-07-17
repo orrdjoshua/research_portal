@@ -19,6 +19,10 @@ class ScratchItem:
     id: str
     filename: str
     title: Optional[str]
+    author: Optional[str]
+    pub_date: Optional[str]
+    category: Optional[str]
+    notes: Optional[str]
     size_bytes: int
     mime_type: str
     checksum_sha256: str
@@ -52,6 +56,36 @@ class ScratchpadStore:
                 return False
             del bucket[item_id]
             return True
+
+    def update_meta(
+        self,
+        sid: str,
+        item_id: str,
+        *,
+        title: Optional[str] = None,
+        author: Optional[str] = None,
+        pub_date: Optional[str] = None,
+        category: Optional[str] = None,
+        notes: Optional[str] = None,
+    ) -> Optional[ScratchItem]:
+        with self._lock:
+            bucket = self._by_sid.get(sid)
+            if not bucket:
+                return None
+            item = bucket.get(item_id)
+            if not item:
+                return None
+            if title is not None:
+                item.title = title
+            if author is not None:
+                item.author = author
+            if pub_date is not None:
+                item.pub_date = pub_date
+            if category is not None:
+                item.category = category
+            if notes is not None:
+                item.notes = notes
+            return item
 
 
 store = ScratchpadStore()

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <script src="/static/htmx.min.js"></script>
+    <script src="https://unpkg.com/htmx.org/dist/ext/json-enc.js"></script>
+    <script src="https://unpkg.com/htmx.org/dist/ext/sse.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hyperscript.org@0.9.93/dist/_hyperscript.min.js" integrity="sha384-/6HsqTiz02YfFBUhzTwlH/yxe68DhfnkdHiWytM3nxAzs/yvG+3FZY0f4KLnNoov" crossorigin="anonymous"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -236,6 +238,13 @@ to 'none'"
                   <input type="file" name="files" multiple required />
                   <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
+                <div id="local-sse"
+                     class="note"
+                     hx-ext="sse"
+                     sse-connect="/dev/logs/stream?contains=scratchpad."
+                     sse-swap="message">
+                  <div class="note">Listening for scratchpad events…</div>
+                </div>
             </article>
 
             <article id="site-search">
@@ -874,10 +883,19 @@ to 'none'"
                         <div 
                         id="sse_stream" 
                         hx-ext="sse" 
-                        sse-connect="/dev/events/stream" sse-swap="message"
-                        >
+                        sse-connect="/dev/logs/stream?contains=scratchpad."
+                        sse-swap="message">
                             <div class="note">
-                                Connecting to /dev/events/stream ...
+                                Tailing scratchpad logs…
+                            </div>
+                        </div>
+                        <div 
+                        id="sse_heartbeat"
+                        hx-ext="sse"
+                        sse-connect="/dev/events/stream"
+                        sse-swap="message">
+                            <div class="note">
+                                Connecting heartbeat…
                             </div>
                         </div>
             </article>
