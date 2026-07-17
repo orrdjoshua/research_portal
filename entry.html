@@ -587,17 +587,19 @@ to 'none'"
             
                 <div id="sse_stream"
                      hx-ext="sse"
-                     hx-sse:connect="/dev/logs/stream?contains=scratchpad."
+                     hx-sse:connect="/dev/logs/stream"
+                     hx-trigger="revealed"
                      hx-swap="beforeend">
                     <div class="note">
-                        Tailing scratchpad logs…
+                        Tailing logs…
                     </div>
                 </div>
 
-                <div id="sse_heartbeat"
-                     hx-ext="sse"
-                     hx-sse:connect="/dev/events/stream"
-                     hx-on:heartbeat="remove .pulsing from #heartbeat-orb then wait 10ms then add .pulsing to #heartbeat-orb">
+                <div id="poll_heartbeat"
+                     hx-get="/dev/heartbeat"
+                     hx-trigger="every 2s"
+                     hx-swap="none"
+                     hx-on:htmx:afterRequest="remove .pulsing from #heartbeat-orb then wait 10ms then add .pulsing to #heartbeat-orb">
                     <div class="heartbeat-indicator">
                         <span id="heartbeat-orb" class="orb"></span>
                         <span class="heartbeat-label">Heartbeat</span>

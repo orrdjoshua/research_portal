@@ -2,11 +2,10 @@ from pathlib import Path
 import asyncio
 import httpx
 import redis.asyncio as redis
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .services.dev_events import heartbeat_stream
 from .settings import settings
 from .db import engine
 from .services.logging_bus import install_sse_logging, sse_logs
@@ -49,17 +48,14 @@ async def ping():
     return HTMLResponse("<div>pong from FastAPI</div>")
 
 
-@app.get("/dev/events/stream")
-async def sse_stream():
+@app.get("/dev/heartbeat")
+async def dev_heartbeat():
     """
-    SSE endpoint for the developer window concept.
-    Currently emits heartbeat events that the HTMX SSE extension will append.
+    Minimal heartbeat endpoint for HTMX polling.
+    Returns 204 No Content (no body), used only to drive a CSS pulse on success.
     """
-    headers = {
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-    }
-    return StreamingResponse(heartbeat_stream(), media_type="text/event-stream", headers=headers)
+    return Response(status_code=204)
+
 
 @app.get("/dev/logs/stream")
 async def logs_stream(contains: str | None = None, logger: str | None = None, level: str | None = None):
@@ -68,6 +64,8 @@ async def logs_stream(contains: str | None = None, logger: str | None = None, le
     - contains: substring match on message
     - logger: exact match on logger name
     - level: exact match on level (info|warn|error|debug)
+
+    Client may connect without parameters to tail all logs in human-readable HTML lines.
     """
     headers = {
         "Cache-Control": "no-cache",
