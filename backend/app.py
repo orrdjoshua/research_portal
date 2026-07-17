@@ -1,5 +1,3 @@
-import os
-import asyncio
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, StreamingResponse
@@ -41,14 +39,44 @@ async def sse_stream():
         "Connection": "keep-alive",
     }
     return StreamingResponse(heartbeat_stream(), media_type="text/event-stream", headers=headers)
-
-@app.get("/healthz")
 async def healthz():
     """
-    Lightweight health check. Later: optionally attempt quick connections
-    (Postgres, Redis, Qdrant) and report their status here.
+    Deep health check for Postgres, Redis, and Qdrant.
+    Returns JSON: { status, postgres, redis, qdrant }.
     """
-    return JSONResponse({"status": "ok"})
+    async def check_pg():
+        try:
+            def _ping():
+                with engine.connect() as conn:
+                    conn.exec_driver_sql("SELECT 1")
+            await asyncio.to_thread(_ping)
+            return "ok"
+        except Exception as e:
+            return f"error:{e.__class__.__name__}"
+
+    async def check_redis():
+        try:
+            client = redis.from_url(settings.REDIS_URL)
+            pong = await client.ping()
+            await client.close()
+            return "ok" if pong else "error:no_pong"
+        except Exception as e:
+            return f"error:{e.__class__.__name__}"
+
+    async def check_qdrant():
+        try:
+            url = settings.QDRANT_URL.rstrip("/") + "/healthz"
+            async with httpx.AsyncClient(timeout=5.0) as ac:
+                resp = await ac.get(url)
+                if resp.status_code == 200:
+                    return "ok"
+                return f"error:http_{resp.status_code}"
+        except Exception as e:
+            return f"error:{e.__class__.__name__}"
+
+    pg, rd, qd = await asyncio.gather(check_pg(), check_redis(), check_qdrant())
+    overall = "ok" if all(v == "ok" for v in (pg, rd, qd)) else "degraded"
+    return JSONResponse({"status": overall, "postgres": pg, "redis": rd, "qdrant": qd})
 
 if __name__ == "__main__":
     import uvicorn
