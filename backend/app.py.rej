@@ -1,0 +1,7 @@
+diff a/backend/app.py b/backend/app.py	(rejected hunks)
+@@ -12,4 +12,5 @@
+ app = FastAPI(title="Research Portal Backend", version="0.1.0")
++app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+ 
+ @app.get("/", response_class=HTMLResponse)
+ async def index():
