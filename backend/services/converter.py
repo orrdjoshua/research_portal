@@ -54,20 +54,36 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             # Fallback to plain text if HTML conversion libs fail
             return data.decode("utf-8", "replace"), meta
 
-    # PDF → Markdown-ish
+    # PDF → Markdown-ish (prefer pdfplumber if present for better layout fidelity)
     if mt == "application/pdf" or (filename or "").lower().endswith(".pdf"):
         try:
-            from pypdf import PdfReader  # type: ignore
+            try:
+                import pdfplumber  # type: ignore
+                with pdfplumber.open(io.BytesIO(data)) as pdf:
+                    pages = []
+                    for i, page in enumerate(pdf.pages, start=1):
+                        # layout=True keeps approximate line breaks; tolerances tune adjacency
+                        txt = page.extract_text(x_tolerance=1.5, y_tolerance=2.0, layout=True) or ""
+                        # Preserve line endings; avoid stripping leading whitespace that might be meaningful
+                        pages.append(f"## Page {i}\n\n{txt.rstrip()}")
+                    markdown = "\n\n".join(pages).strip()
+                    meta["page_count"] = len(pdf.pages)
+                    meta["source"] = "pdf"
+                    return markdown, meta
+            except Exception:
+                # Fall back to PyPDF
+                from pypdf import PdfReader  # type: ignore
 
-            reader = PdfReader(io.BytesIO(data))
-            pages = []
-            for i, page in enumerate(reader.pages, start=1):
-                txt = page.extract_text() or ""
-                pages.append(f"## Page {i}\n\n{txt.strip()}")
-            markdown = "\n\n".join(pages).strip()
-            meta["page_count"] = len(pages)
-            meta["source"] = "pdf"
-            return markdown, meta
+                reader = PdfReader(io.BytesIO(data))
+                pages = []
+                for i, page in enumerate(reader.pages, start=1):
+                    txt = page.extract_text() or ""
+                    # Keep internal newlines; only rstrip to avoid tail-only whitespace
+                    pages.append(f"## Page {i}\n\n{txt.rstrip()}")
+                markdown = "\n\n".join(pages).strip()
+                meta["page_count"] = len(pages)
+                meta["source"] = "pdf"
+                return markdown, meta
         except Exception:
             # Fallback decode (binary → printable)
             return data.decode("utf-8", "replace"), meta
