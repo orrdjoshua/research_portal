@@ -1,3 +1,5 @@
 _worktrees/
 node_modules/
 .venv
+.qdrant
+__pycache__

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <script src="/htmx.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hyperscript.org@0.9.93/dist/_hyperscript.min.js" integrity="sha384-/6HsqTiz02YfFBUhzTwlH/yxe68DhfnkdHiWytM3nxAzs/yvG+3FZY0f4KLnNoov" crossorigin="anonymous"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="research_portal.css">
@@ -10,22 +11,9 @@
 <body>
 
     <nav id="main_nav">
-        <ul>Panes</ul>
-            <li>
-                <a href="#">Discovery & Storage</a>
-            </li>
-            <li>
-                <a href="#">Review & Chunking</a>
-            </li>
-            <li>
-                <a href="#">Query & Records</a>
-            </li>
-            <li>
-                <a href="#">Jobs & Activity & Dev Panel</a>
-            </li>
         <ul class="navList">
             <li>
-                <button>
+                <button _="on click hide #discovery">
                     Discovery & Storage
                 </button>
             </li>
@@ -47,7 +35,7 @@
         </ul>
     </nav>
 
-    <section>
+    <section id="discovery">
         <h1>Discovery & Storage</h1>
     </section>
 
