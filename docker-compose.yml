@@ -1,0 +1,17 @@
+version: "3.9"
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: 6333
+    ports:
+      - "11334:6333"
+    volumes:
+      - "./.qdrant:/qdrant/storage"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
