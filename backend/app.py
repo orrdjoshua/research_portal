@@ -12,7 +12,7 @@ ENTRY_HTML = APP_ROOT / "entry.html"
 STATIC_DIR = APP_ROOT / "static"
 
 app = FastAPI(title="Research Portal Backend", version="0.1.0")
-app.mount*"/static", StaticFiles(directory=STATIC_DIR), name="static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
