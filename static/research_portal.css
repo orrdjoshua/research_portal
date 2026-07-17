@@ -37,14 +37,6 @@ body {
 .note { 
     color: #666; 
 }
-
-.visible-block {
-    display: block;
-}
-
-.no-display {
-    display: none;
-}
         
 nav#main_nav { 
     margin-bottom: 1rem; 
