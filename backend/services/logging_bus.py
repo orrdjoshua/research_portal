@@ -5,7 +5,7 @@ import logging
 from collections import deque
 from datetime import datetime, timezone
 from html import escape
-from typing import Deque, Dict, Set
+from typing import Deque, Dict, Optional, Set, Callable
 
 
 class _LoggingBus:
@@ -30,19 +30,15 @@ class _LoggingBus:
         """
         Attempt to deliver to all subscribers safely from any thread.
         """
-        # Copy to avoid set-size change during iteration
         subs = list(self._subscribers)
         try:
             loop = asyncio.get_running_loop()
-            # Running in the event loop thread
             for q in subs:
                 try:
                     q.put_nowait(event)
                 except Exception:
-                    # Drop if queue is full or closed; it's dev tooling
                     pass
         except RuntimeError:
-            # Probably in a logging thread; schedule on main loop if possible
             try:
                 loop = asyncio.get_event_loop()
                 if loop.is_running():
@@ -101,7 +97,6 @@ def install_sse_logging(level: int = logging.INFO) -> None:
         lg.addHandler(handler)
         if lg.level > level:
             lg.setLevel(level)
-        # Let them bubble up too
         lg.propagate = True
 
     _INSTALLED = True
@@ -115,14 +110,18 @@ def _render_log_html(ev: Dict) -> str:
     return f'<div class="log {level}">[{ts}] <span class="logger">{logger}</span>: {msg}</div>'
 
 
-async def sse_logs():
+async def sse_logs(predicate: Optional[Callable[[Dict], bool]] = None):
     """
     Async generator for SSE: yields existing ring buffer, then live tail.
+    If predicate is provided, only events for which predicate(ev) is True are emitted.
     """
     q = _bus.subscribe()
     try:
+        # Prime with ring; predicate applied in generator loop
         while True:
             ev = await q.get()
+            if predicate is not None and not predicate(ev):
+                continue
             html = _render_log_html(ev)
             yield f"event: message\ndata: {html}\n\n"
     finally:
