@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
