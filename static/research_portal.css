@@ -163,7 +163,13 @@ h2 {
     margin: 0;
 }
 
+/* DISCOVERY AND STORAGE */
 
+#scratchpad-preview
+{
+    background-color: rgb(255, 253, 246);
+    color: rgb(83, 83, 83);
+}
 /* LAYOUT MENU */
 
 .uiLayoutMenu {
