@@ -1,9 +1,14 @@
 from pathlib import Path
+import asyncio
+import httpx
+import redis.asyncio as redis
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .services.dev_events import heartbeat_stream
+from .settings import settings
+from .db import engine
 
 APP_ROOT = Path(__file__).resolve().parents[1]  # chung_mung/
 ENTRY_HTML = APP_ROOT / "entry.html"
@@ -11,6 +16,7 @@ STATIC_DIR = APP_ROOT / "static"
 
 app = FastAPI(title="Research Portal Backend", version="0.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
@@ -21,12 +27,14 @@ async def index():
         return FileResponse(ENTRY_HTML)
     return HTMLResponse("<h1>entry.html not found</h1>", status_code=404)
 
+
 @app.get("/api/ping", response_class=HTMLResponse)
 async def ping():
     """
     Simple HTMX test endpoint that returns a small HTML snippet.
     """
     return HTMLResponse("<div>pong from FastAPI</div>")
+
 
 @app.get("/dev/events/stream")
 async def sse_stream():
@@ -39,6 +47,9 @@ async def sse_stream():
         "Connection": "keep-alive",
     }
     return StreamingResponse(heartbeat_stream(), media_type="text/event-stream", headers=headers)
+
+
+@app.get("/healthz")
 async def healthz():
     """
     Deep health check for Postgres, Redis, and Qdrant.
@@ -77,6 +88,7 @@ async def healthz():
     pg, rd, qd = await asyncio.gather(check_pg(), check_redis(), check_qdrant())
     overall = "ok" if all(v == "ok" for v in (pg, rd, qd)) else "degraded"
     return JSONResponse({"status": overall, "postgres": pg, "redis": rd, "qdrant": qd})
+
 
 if __name__ == "__main__":
     import uvicorn
