@@ -162,7 +162,7 @@ to 'none'"
                 <form id="upload-form"
                       hx-post="/scratchpad/local"
                       hx-target="#scratchpad-list"
-                      hx-swap="beforeend"
+                      hx-swap="none"
                       enctype="multipart/form-data"
                       _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status then on htmx:afterRequest call me.reset()">
                   <input type="file" name="files" multiple required />
@@ -251,34 +251,31 @@ to 'none'"
             </article>
 
             <article id="scratch-pad"
-                hx-on:scratchpad:clearPreview="def cur = #scratchpad-preview.querySelector('.sp-preview'); if cur and event.detail and cur.dataset.spId == event.detail.item_id then put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview end">
-                <div class="articleHeaderWrap">
-                    <menu class="uiLayoutMenu">
-                        <button class="uiLayoutMenuControl"
-                                _="on mouseenter set *display of next <div/> to 'flex'">
-                            &#9635;
+                     hx-on:scratchpad:clearPreview="def cur = #scratchpad-preview.querySelector('.sp-preview'); if cur and event.detail and cur.dataset.spId == event.detail.item_id then put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview end">
+                <menu class="uiLayoutMenu">
+                    <button class="uiLayoutMenuControl"
+                            _="on mouseenter set *display of next <div/> to 'flex'">
+                        &#9635;
+                    </button>
+                    <div _="on mouseleave set *display of me to 'none'">
+                        <button class="color3"
+                                _="on click set *width of the closest <article/> to '32%'">
+                            1/3
                         </button>
-                        <div _="on mouseleave set *display of me to 'none'">
-                            <button class="color3"
-                                    _="on click set *width of the closest <article/> to '32%'">
-                                1/3
-                            </button>
-                            <button class="color3"
-                                    _="on click set *width of the closest <article/> to '49%'">
-                                1/2
-                            </button>
-                            <button class="color3"
-                                    _="on click set *width of the closest <article/> to '100%'">
-                                full
-                            </button>   
-                            <button class="color3"
-                                    _="on click set *width of the closest <article/> to 'auto'">
-                                auto
-                            </button>   
-                        </div>    
-                    </menu>
-                    <h2>Scratch Pad</h2>
-                </div>
+                        <button class="color3"
+                                _="on click set *width of the closest <article/> to '49%'">
+                            1/2
+                        </button>
+                        <button class="color3"
+                                _="on click set *width of the closest <article/> to '100%'">
+                            full
+                        </button>   
+                        <button class="color3"
+                                _="on click set *width of the closest <article/> to 'auto'">
+                            auto
+                        </button>   
+                    </div>    
+                </menu>
 
                 <!-- Scratch Pad actions bar (server keeps this fresh via OOB) -->
                 <div id="sp-actions" class="sp-actions">
@@ -605,10 +602,7 @@ to 'none'"
                      hx-get="/dev/heartbeat"
                      hx-trigger="every 2s"
                      hx-swap="none"
-                     _="on htmx:after:request 
-                     log 'pulse received'
-                     then toggle .pulsing 
-                     on #heartbeat-orb">
+                     hx-on:htmx:afterRequest="remove .pulsing from #heartbeat-orb then wait 10ms then add .pulsing to #heartbeat-orb">
                     <div class="heartbeat-indicator">
                         <span id="heartbeat-orb" class="orb"></span>
                         <span class="heartbeat-label">Heartbeat</span>

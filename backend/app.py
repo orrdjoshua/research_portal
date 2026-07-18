@@ -1,8 +1,10 @@
 from pathlib import Path
 import asyncio
 import httpx
+import uuid
+import shutil
 import redis.asyncio as redis
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Response, Request
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -26,18 +28,40 @@ app.include_router(scratchpad_router)
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index():
+async def index(request: Request):
     """
-    Serve the entry.html so HTMX can make same-origin requests to the API.
+    Serve entry.html and ensure a stable rp_sid cookie exists for Scratch Pad persistence.
     """
     if ENTRY_HTML.exists():
-        return FileResponse(ENTRY_HTML)
+        resp = FileResponse(ENTRY_HTML)
+        if "rp_sid" not in request.cookies:
+            resp.set_cookie(
+                key="rp_sid",
+                value=str(uuid.uuid4()),
+                path="/",
+                httponly=False,
+                samesite="Lax",
+            )
+        return resp
     return HTMLResponse("<h1>entry.html not found</h1>", status_code=404)
 
 @app.on_event("startup")
 async def _setup_logging_bus():
     # Attach SSE logging handler to root and uvicorn.* loggers
     install_sse_logging()
+
+@app.on_event("shutdown")
+async def _cleanup_tmp():
+    """
+    On clean shutdown, clear transient tmp content, including Scratch Pad items.
+    """
+    try:
+        tmp_dir = APP_ROOT / "data" / "tmp"
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+    except Exception:
+        # Best-effort cleanup; ignore failures during shutdown
+        pass
 
 
 @app.get("/api/ping", response_class=HTMLResponse)
