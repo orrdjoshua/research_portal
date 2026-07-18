@@ -581,8 +581,6 @@ def commit_item(
     row_html = _render_row(store.get(real_sid, item_id), real_sid)
     resp = HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
     return _with_sid_cookie(resp, real_sid)
-
-
 @router.post("/commit_all", response_class=HTMLResponse)
 def commit_all(
     request: Request,
@@ -591,7 +589,10 @@ def commit_all(
 ) -> HTMLResponse:
     """
     Commit all uncommitted items; update rows to 'Committed'; append docs rows OOB; batch toast; refresh actions.
+    Skips any items whose normalized filename would duplicate an existing normalized asset (global).
     """
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
     to_commit = [it for it in items if not it.committed]
@@ -602,14 +603,36 @@ def commit_all(
         resp = HTMLResponse(body, status_code=200)
         return _with_sid_cookie(resp, sid)
 
+    # Build a set of existing normalized basenames (case-insensitive)
+    existing_assets = db.execute(
+        select(FileAsset).where(FileAsset.kind == "normalized")
+    ).scalars().all()
+    existing_names = {Path(a.path).name.lower() for a in existing_assets}
+
     updated_rows: List[str] = []
     docs_rows: List[str] = []
     preview_cleared = False
     lp = get_last_preview(sid)
+    skipped: List[str] = []
+    committed_count = 0
 
     for it in to_commit:
+        try:
+            fallback_stem = (it.title or Path(it.filename).stem or "document")
+        except Exception:
+            fallback_stem = "document"
+        final_name = sanitize_save_filename(it.save_filename, fallback_stem).lower()
+
+        if final_name in existing_names:
+            skipped.append(final_name)
+            continue
+
         doc = _commit_scratch_item_to_db(db, it, source_note="Committed (batch) from Scratch Pad")
         store.mark_committed(sid, it.id)
+        committed_count += 1
+        # Update local set to prevent duplicates within the same batch
+        existing_names.add(final_name)
+
         docs_rows.append(_render_doc_row(doc))
         # Row update OOB via outerHTML
         updated_rows.append(f'<div id="sp-{it.id}" hx-swap-oob="outerHTML">{_render_row(store.get(sid, it.id), sid)}</div>')
@@ -627,8 +650,12 @@ def commit_all(
     # OOB preview clear if needed
     if preview_cleared:
         oob.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+
     # Batch toast
-    oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed {len(to_commit)} item(s)"])}</div>')
+    parts = [f"Committed {committed_count} item(s)"]
+    if skipped:
+        parts.append(f"Skipped {len(skipped)} duplicate name(s): {', '.join(escape(s) for s in skipped)}")
+    oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html(parts)}</div>')
 
     resp = HTMLResponse("".join(oob), status_code=200)
     return _with_sid_cookie(resp, sid)
