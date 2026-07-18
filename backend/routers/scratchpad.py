@@ -518,8 +518,6 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
     db.commit()
     db.refresh(doc)
     return doc
-
-
 @router.post("/item/{item_id}/commit", response_class=HTMLResponse)
 def commit_item(
     item_id: str,
@@ -532,14 +530,38 @@ def commit_item(
     Commit a single scratchpad item to DB/disk, but keep the row and mark it as committed.
     Also append a Docs row (OOB), refresh actions, and clear preview if it matched.
     """
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     real_sid = sid or get_or_create_sid(request, response)
     item = store.get(real_sid, item_id)
     if not item:
         logger.info("scratchpad.commit.missing %s", json.dumps({"sid": real_sid, "item_id": item_id}))
         raise HTTPException(status_code=404, detail="Item not found")
 
+    # Compute final name and check for global duplicates among normalized assets
+    try:
+        fallback_stem = (item.title or Path(item.filename).stem or "document")
+    except Exception:
+        fallback_stem = "document"
+    final_name = sanitize_save_filename(item.save_filename, fallback_stem).lower()
+
+    existing_assets = db.execute(
+        select(FileAsset).where(FileAsset.kind == "normalized")
+    ).scalars().all()
+    dup = any(Path(a.path).name.lower() == final_name for a in existing_assets)
+    if dup:
+        # Show a toast and skip commit
+        toast = _toast_html([f"Duplicate filename: {escape(final_name)} — edit 'File name' and try again"])
+        oob = [
+            f'<div id="toast-container" hx-swap-oob="beforeend">{toast}</div>',
+            f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(real_sid)}</div>',
+        ]
+        row_html = _render_row(item, real_sid)
+        resp = HTMLResponse(row_html + "".join(oob), status_code=200)
+        return _with_sid_cookie(resp, real_sid)
+
     doc = _commit_scratch_item_to_db(db, item, source_note="Committed from Scratch Pad")
-    # Mark committed (even if it was a duplicate, we still mark the row to avoid re-commit spam)
+    # Mark committed (even if it was a duplicate content-wise, we mark row to avoid re-commit spam)
     store.mark_committed(real_sid, item_id)
 
     # Clear preview if it referenced this item
