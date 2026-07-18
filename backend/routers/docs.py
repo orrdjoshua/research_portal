@@ -139,6 +139,103 @@ def list_recent(db: Session = Depends(get_session), limit: int = 20) -> HTMLResp
     items = "".join(_render_doc_row(d) for d in rows)
     return HTMLResponse(f'<div id="docs-table">{items}</div>')
 
+@router.get("/grid", response_class=HTMLResponse)
+def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
+    """
+    Render a simple server-side HTML table listing recent documents with key columns.
+    Clicking a row loads a normalized Markdown preview into #db-preview via /docs/preview.
+    """
+    from html import escape
+    from pathlib import Path
+
+    def fmt_bytes(n: int) -> str:
+        try:
+            n = int(n or 0)
+        except Exception:
+            n = 0
+        units = ["B", "KB", "MB", "GB", "TB"]
+        i = 0
+        f = float(n)
+        while f >= 1024 and i < len(units) - 1:
+            f /= 1024.0
+            i += 1
+        return f"{f:.1f} {units[i]}" if i > 0 else f"{n} {units[i]}"
+
+    rows = db.execute(select(Document).order_by(Document.created_at.desc()).limit(limit)).scalars().all()
+    if not rows:
+        return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
+
+    # Precompute normalized file names and version info similar to /docs/list.json
+    def norm_info_for(doc: Document):
+        ver = db.get(DocumentVersion, getattr(doc, "head_version_id", None)) if getattr(doc, "head_version_id", None) else None
+        norm = None
+        norm_name = None
+        if ver:
+            norm = db.execute(
+                select(FileAsset).where(FileAsset.version_id == ver.id, FileAsset.kind == "normalized")
+            ).scalars().first()
+            if norm and getattr(norm, "path", None):
+                try:
+                    norm_name = Path(norm.path).name
+                except Exception:
+                    norm_name = None
+        return ver, norm, norm_name
+
+    # Build table
+    thead = (
+        "<thead><tr>"
+        "<th>Title</th>"
+        "<th>Category</th>"
+        "<th>Author</th>"
+        "<th>Pub&nbsp;Date</th>"
+        "<th>Source</th>"
+        "<th>Filename</th>"
+        "<th>MIME</th>"
+        "<th>Size</th>"
+        "<th>Status</th>"
+        "<th>Created</th>"
+        "<th>Updated</th>"
+        "</tr></thead>"
+    )
+
+    body_rows = []
+    for d in rows:
+        ver, norm, norm_name = norm_info_for(d)
+        src = "web" if (d.source_type or "") == "web" else (d.source_type or "")
+        title = escape(d.title or "Untitled")
+        cat = escape(getattr(d, "category", "") or "")
+        auth = escape(getattr(d, "author", "") or "")
+        pdate = escape(getattr(d, "pub_date", "") or "")
+        fname = escape(norm_name or "")
+        mime = escape(d.mime_type or "")
+        size = fmt_bytes(d.size_bytes or 0)
+        stat = escape(d.status or "")
+        created = getattr(d, "created_at", None)
+        updated = getattr(d, "updated_at", None)
+        created_s = escape(created.isoformat()) if created else ""
+        updated_s = escape(updated.isoformat()) if updated else ""
+        # Row is clickable: loads preview into #db-preview
+        body_rows.append(
+            f'<tr class="db-row" '
+            f'    hx-get="/docs/preview?id={d.id}" '
+            f'    hx-target="#db-preview" hx-swap="innerHTML" '
+            f'    style="cursor:pointer">'
+            f'  <td>{title}</td>'
+            f'  <td>{cat}</td>'
+            f'  <td>{auth}</td>'
+            f'  <td>{pdate}</td>'
+            f'  <td>{escape(src)}</td>'
+            f'  <td>{fname}</td>'
+            f'  <td>{mime}</td>'
+            f  '  <td>' + size + '</td>'
+            f'  <td>{stat}</td>'
+            f'  <td>{created_s}</td>'
+            f'  <td>{updated_s}</td>'
+            f'</tr>'
+        )
+
+    table = '<table class="db-grid">' + thead + "<tbody>" + "".join(body_rows) + "</tbody></table>"
+    return HTMLResponse(table)
 
 @ingest_router.post("/web", response_class=HTMLResponse)
 async def ingest_from_web(
@@ -338,3 +435,4 @@ def preview_document(
         f'</div>'
     )
     return HTMLResponse(html)
+
