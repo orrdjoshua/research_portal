@@ -327,9 +327,6 @@ async def stage_local_files(
     # Main body: no change to target (we rely on OOB; form uses hx-swap='none')
     resp = HTMLResponse(oob, status_code=200)
     return _with_sid_cookie(resp, sid)
-
-
-@router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     html = _render_full_list_html(sid)
@@ -338,7 +335,7 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
     # Rehydrate last preview (OOB) if still valid
     lp = get_last_preview(sid)
     if lp:
-        item = next((it for it in items if it.id == lp.item_id), None)
+        item = store.get(sid, lp.item_id)
         if item:
             preview_html, _, _ = _render_preview_html(
                 item=item,
