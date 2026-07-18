@@ -1,13 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!---HTMX stuff-->
-    <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.0-beta5/dist/htmx.min.js" integrity="sha384-5dnhUXCt1hXGvYrjAnKwgNX3I8xtIJiW6eIHIbeo7oWyXv2XpWYC/rl+ZiWfuYO5" crossorigin="anonymous"></script>
+    <script src="/static/htmx.min.js"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/htmx.org@4.0.0-beta5/dist/ext/hx-sse.js"></script>
-
-    <!-- hyperscript loading -->
     <script src="https://cdn.jsdelivr.net/npm/hyperscript.org@0.9.93/dist/_hyperscript.min.js" integrity="sha384-/6HsqTiz02YfFBUhzTwlH/yxe68DhfnkdHiWytM3nxAzs/yvG+3FZY0f4KLnNoov" crossorigin="anonymous"></script>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/static/research_portal.css">
@@ -162,7 +159,7 @@ to 'none'"
                 <form id="upload-form"
                       hx-post="/scratchpad/local"
                       hx-target="#scratchpad-list"
-                      hx-swap="beforeend"
+                      hx-swap="none"
                       enctype="multipart/form-data"
                       _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status then on htmx:afterRequest call me.reset()">
                   <input type="file" name="files" multiple required />
@@ -309,7 +306,7 @@ to 'none'"
                      hx-get="/scratchpad/list"
                      hx-trigger="load"
                      hx-swap="innerHTML">
-                    <div class="note"></div>
+                    <div class="note">Scratch pad is empty</div>
                 </div>
                 <div id="scratchpad-preview">
                     <div class="note">Select an item to preview</div>
@@ -602,10 +599,7 @@ to 'none'"
                      hx-get="/dev/heartbeat"
                      hx-trigger="every 2s"
                      hx-swap="none"
-                     _="on htmx:after:request 
-                     log 'pulse received'
-                     then toggle .pulsing 
-                     on #heartbeat-orb">
+                     hx-on:htmx:afterRequest="remove .pulsing from #heartbeat-orb then wait 10ms then add .pulsing to #heartbeat-orb">
                     <div class="heartbeat-indicator">
                         <span id="heartbeat-orb" class="orb"></span>
                         <span class="heartbeat-label">Heartbeat</span>
@@ -617,9 +611,4 @@ to 'none'"
 
     <div id="toast-container"></div>
 </body>
-<script>
-    document.body.addEventListener('htmx:configRequest', function(evt) {
-      console.log("HTMX Event Target:", evt.target);
-    });
-  </script>
 </html>
