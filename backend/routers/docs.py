@@ -222,3 +222,71 @@ async def ingest_from_web(
     db.refresh(doc)
 
     return HTMLResponse(_render_doc_row(doc), status_code=200)
+@router.get("/list.json")
+def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
+    """
+    JSON dataset for database grid. Returns lightweight doc + latest version + normalized asset info.
+    """
+    rows = db.execute(select(Document).order_by(Document.created_at.desc()).limit(limit)).scalars().all()
+
+    items = []
+    for d in rows:
+        ver = db.get(DocumentVersion, d.head_version_id) if getattr(d, "head_version_id", None) else None
+        norm = None
+        if ver:
+            norm = db.execute(
+                select(FileAsset).where(
+                    FileAsset.version_id == ver.id,
+                    FileAsset.kind == "normalized",
+                )
+            ).scalars().first()
+
+        normalized_path = getattr(norm, "path", None)
+        normalized_file_name = None
+        if normalized_path:
+            try:
+                normalized_file_name = Path(normalized_path).name
+            except Exception:
+                normalized_file_name = None
+
+        items.append({
+            "id": str(d.id),
+            "title": d.title,
+            "status": d.status,
+            "source_type": d.source_type,
+            "source_url": d.source_url,
+            "mime_type": d.mime_type,
+            "size_bytes": int(d.size_bytes or 0),
+            "checksum_sha256_short": (d.checksum_sha256[:12] + "…") if d.checksum_sha256 else None,
+            "created_at": getattr(d, "created_at", None).isoformat() if getattr(d, "created_at", None) else None,
+            "updated_at": getattr(d, "updated_at", None).isoformat() if getattr(d, "updated_at", None) else None,
+            # Scratch Pad metadata persisted on commit:
+            "author": getattr(d, "author", None),
+            "category": getattr(d, "category", None),
+            "pub_date": getattr(d, "pub_date", None),
+            "version": {
+                "id": str(ver.id) if ver else None,
+                "number": int(getattr(ver, "version_number", 0) or 0) if ver else None,
+                "normalized_path": normalized_path,
+                "normalized_file_name": normalized_file_name,
+            },
+            "assets": {
+                "normalized": {
+                    "path": normalized_path,
+                    "file_name": normalized_file_name,
+                    "mime_type": getattr(norm, "mime_type", None) if norm else None,
+                    "size_bytes": int(getattr(norm, "size_bytes", 0) or 0) if norm else 0,
+                    "checksum_sha256_short": (getattr(norm, "checksum_sha256", "")[:12] + "…") if (norm and getattr(norm, "checksum_sha256", None)) else None,
+                }
+            }
+        })
+
+    return {
+        "meta": {
+            "count": len(items),
+            "total_count": len(items),  # refine later with proper pagination
+            "sort": {"by": "created_at", "dir": "desc"},
+            "filters": {"q": None, "source_type": None, "mime": None, "status": None}
+        },
+        "items": items
+    }
