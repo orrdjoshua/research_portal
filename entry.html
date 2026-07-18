@@ -359,8 +359,20 @@ to 'none'"
                 <ul id="database">
                     <p>List of items in database along with various catgories, flags, statuses, etc. (i.e. times, dates, authorship, user-defined catgories, has-been-chunked (or not), etc.)</p>
                 </ul>
+                <!-- rp:component=DbGrid intent='Database grid (click a row to preview normalized content)' -->
+                <div id="db-grid"
+                     hx-get="/docs/grid"
+                     hx-trigger="load"
+                     hx-swap="innerHTML">
+                  <div class="note">Loading database grid…</div>
+                </div>
+
+                <!-- DB preview panel populated by /docs/preview -->
+                <div id="db-preview">
+                  <div class="note">Select a row to preview normalized content</div>
+                </div>
                 <!-- rp:component=DocsTable intent='List uploaded docs with status' -->
-                <div id="docs-table"
+                <div id="docs-table" style="display:none"
                      hx-get="/docs/list"
                      hx-trigger="load"
                      hx-swap="innerHTML">
