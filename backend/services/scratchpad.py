@@ -35,6 +35,7 @@ class ScratchItem:
     normalized_md: str
     created_at: str  # ISO8601
     page_count_hint: int  # heuristic (chars-based), may differ from true doc page count
+    save_filename: Optional[str] = None  # desired normalized file name, e.g., "my-doc.md"
     committed: bool = False  # after DB commit, keep row but disable commit action
 
 
@@ -113,6 +114,7 @@ class ScratchpadStore:
                     normalized_md=md_text,
                     created_at=rec.get("created_at") or "",
                     page_count_hint=int(rec.get("page_count_hint") or 1),
+                    save_filename=rec.get("save_filename"),
                     committed=bool(rec.get("committed", False)),
                 )
                 items[it.id] = it
@@ -199,6 +201,7 @@ class ScratchpadStore:
         pub_date: Optional[str] = None,
         category: Optional[str] = None,
         notes: Optional[str] = None,
+        save_filename: Optional[str] = None,
     ) -> Optional[ScratchItem]:
         with self._lock:
             self._load_if_needed_locked(sid)
@@ -218,6 +221,8 @@ class ScratchpadStore:
                 item.category = category
             if notes is not None:
                 item.notes = notes
+            if save_filename is not None:
+                item.save_filename = save_filename
             self._save_locked(sid)
             return item
 
@@ -305,3 +310,28 @@ def paginate_md(md: str, page: int, page_chars: int = PAGE_CHARS_DEFAULT) -> tup
 
 def estimate_pages_by_chars(md: str, page_chars: int = PAGE_CHARS_DEFAULT) -> int:
     return max(1, ceil(len(md) / page_chars))
+
+
+def sanitize_save_filename(name: Optional[str], fallback_stem: Optional[str] = None) -> str:
+    """
+    Produce a filesystem-safe basename for the normalized artifact.
+    Guarantees a .md extension. Accepts a fallback stem when name is None/blank.
+    """
+    import re
+    stem = (name or fallback_stem or "document").strip()
+    # Replace illegal/path-like chars, compress whitespace, and reduce to safe set
+    stem = re.sub(r"[\\/:*?\"<>|]+", "-", stem)  # include Windows-reserved
+    stem = re.sub(r"\s+", "-", stem)
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem)
+    stem = stem.strip("._-") or "document"
+    if not stem.lower().endswith(".md"):
+        stem = f"{stem}.md"
+    return stem
+
+
+def default_save_filename(original_filename: str, title: Optional[str]) -> str:
+    """
+    Choose a reasonable default normalized filename based on title or original filename's stem.
+    """
+    base = (title or Path(original_filename or "upload").stem or "upload").strip()
+    return sanitize_save_filename(base)
