@@ -3,7 +3,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "0002_add_document_meta"
-down_revision = "0001_initial"
+down_revision = "2ca62d1e5a1a"
 branch_labels = None
 depends_on = None
 
