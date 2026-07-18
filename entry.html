@@ -164,8 +164,20 @@ to 'none'"
                       hx-target="#scratchpad-list"
                       hx-swap="none"
                       enctype="multipart/form-data"
-                      _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status then on htmx:afterRequest call me.reset()">
-                  <input type="file" name="files" multiple required />
+                      _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status
+                         on htmx:afterRequest call me.reset() then put '' into #chosen-files">
+                  <input type="file" name="files" multiple required
+                         _="on change
+                              put '' into #chosen-files
+                              if me.files.length > 0
+                                put '<ul class=&quot;chosen-files-list&quot;></ul>' into #chosen-files
+                                for f in me.files
+                                  put '<li>' + f.name + '</li>' at the end of the first .chosen-files-list
+                                end
+                              end" />
+                  <!-- Chosen files list (rendered by hyperscript on change) -->
+                  <div id="chosen-files" class="note"></div>
+
                   <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
                 <div id="sp-status" class="note">Idle</div>
