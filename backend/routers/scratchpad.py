@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -334,7 +335,7 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
     # Rehydrate last preview (OOB) if still valid
     lp = get_last_preview(sid)
     if lp:
-        item = store.get(sid, lp.item_id)
+        item = next((it for it in items if it.id == lp.item_id), None)
         if item:
             preview_html, _, _ = _render_preview_html(
                 item=item,
