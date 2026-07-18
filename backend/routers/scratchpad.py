@@ -357,8 +357,6 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
             html += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
     resp = HTMLResponse(html)
     return _with_sid_cookie(resp, sid)
-
-
 @router.post("/item/{item_id}/meta", response_class=HTMLResponse)
 def update_meta(
     item_id: str,
@@ -369,17 +367,33 @@ def update_meta(
     pub_date: Optional[str] = Form(None),
     category: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    save_filename: Optional[str] = Form(None),
 ) -> HTMLResponse:
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     sid = get_or_create_sid(request, response)
+    # First, update core fields
     item = store.update_meta(
         sid, item_id,
         title=title, author=author, pub_date=pub_date, category=category, notes=notes
     )
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
+
+    # Then sanitize/persist save_filename if provided
+    if save_filename is not None:
+        try:
+            fallback = (title or item.title or Path(item.filename).stem or "document")
+        except Exception:
+            fallback = "document"
+        safe_name = sanitize_save_filename(save_filename, fallback)
+        # Persist via store.update_meta to keep manifest flush consistent
+        item = store.update_meta(sid, item_id, save_filename=safe_name) or item
+
     logger.info("scratchpad.meta.updated %s", json.dumps({
         "sid": sid, "item_id": item_id,
-        "title": item.title, "author": item.author, "pub_date": item.pub_date, "category": item.category
+        "title": item.title, "author": item.author, "pub_date": item.pub_date,
+        "category": item.category, "save_filename": item.save_filename
     }))
     row = _render_row(item, sid) + f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     resp = HTMLResponse(row, status_code=200)
