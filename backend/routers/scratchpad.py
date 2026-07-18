@@ -229,8 +229,6 @@ def _toast_html(lines: List[str]) -> str:
         '<button class="close" _="on click remove the closest .toast">Close</button>'
         '</div>'
     )
-
-
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
     request: Request,
@@ -244,6 +242,8 @@ async def stage_local_files(
     - Persists to disk per-SID for refresh survival.
     - Returns OOB updates (toast, actions, full list refresh) and leaves main target untouched (hx-swap='none').
     """
+    from ..services.scratchpad import default_save_filename  # local import to avoid global patch
+
     sid = get_or_create_sid(request, response)
     logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
 
@@ -268,6 +268,9 @@ async def stage_local_files(
             markdown, meta = convert_to_markdown(content, mime_type, uf.filename)
             page_hint = estimate_pages_by_chars(markdown)
 
+            # Default normalized file name (.md), editable later by user
+            save_name = default_save_filename(uf.filename or "upload", title)
+
             item = ScratchItem(
                 id=new_item_id(),
                 filename=uf.filename or "upload",
@@ -282,6 +285,7 @@ async def stage_local_files(
                 normalized_md=markdown,
                 created_at="",  # optional
                 page_count_hint=page_hint,
+                save_filename=save_name,
                 committed=False,
             )
             store.add(sid, item)
@@ -292,7 +296,7 @@ async def stage_local_files(
                 "sid": sid, "item_id": item.id, "filename": item.filename,
                 "size_bytes": size_bytes, "mime_type": item.mime_type,
                 "sha_prefix": sha[:12], "source": meta.get("source"),
-                "page_hint": page_hint
+                "page_hint": page_hint, "save_filename": save_name
             }))
             logger.info("scratchpad.convert.done %s", json.dumps({"sid": sid, "item_id": item.id}))
         except Exception as e:
