@@ -78,14 +78,19 @@ def _render_actions_bar(sid: str) -> str:
         f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
         f'</div>'
     )
-
-
 def _render_row(item: ScratchItem, sid: str) -> str:
     title_display = escape(item.title or _safe_default_title(item.filename, item.title))
     author = escape(item.author or "")
     pub_date = escape(item.pub_date or "")
     category = escape(item.category or "")
     notes = escape(item.notes or "")
+    # default visible file name suggestion; sanitization enforced server-side on save/commit
+    try:
+        default_name = (item.title or Path(item.filename).stem or "document") + ".md"
+    except Exception:
+        default_name = "document.md"
+    file_name_display = escape(item.save_filename or default_name)
+
     committed_class = "btn-commit committed" if item.committed else "btn-commit"
     committed_attr = "disabled" if item.committed else ""
     committed_label = "Committed" if item.committed else "Commit"
@@ -116,6 +121,8 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'        <input type="text" name="pub_date" value="{pub_date}" placeholder="YYYY or YYYY-MM-DD" /></div>'
         f'      <div class="field-row"><label>Category</label>'
         f'        <input type="text" name="category" value="{category}" /></div>'
+        f'      <div class="field-row"><label>File name</label>'
+        f'        <input type="text" name="save_filename" value="{file_name_display}" /></div>'
         f'      <div class="field-row"><label>Notes</label>'
         f'        <textarea name="notes" rows="2">{notes}</textarea></div>'
         f'      <div class="actions">'
@@ -230,8 +237,6 @@ def _toast_html(lines: List[str]) -> str:
         '<button class="close" _="on click remove the closest .toast">Close</button>'
         '</div>'
     )
-
-
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
     request: Request,
@@ -245,6 +250,8 @@ async def stage_local_files(
     - Persists to disk per-SID for refresh survival.
     - Returns OOB updates (toast, actions, full list refresh) and leaves main target untouched (hx-swap='none').
     """
+    from ..services.scratchpad import default_save_filename  # local import to avoid global patch
+
     sid = get_or_create_sid(request, response)
     logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
 
@@ -269,6 +276,9 @@ async def stage_local_files(
             markdown, meta = convert_to_markdown(content, mime_type, uf.filename)
             page_hint = estimate_pages_by_chars(markdown)
 
+            # Default normalized file name (.md), editable later by user
+            save_name = default_save_filename(uf.filename or "upload", title)
+
             item = ScratchItem(
                 id=new_item_id(),
                 filename=uf.filename or "upload",
@@ -283,6 +293,7 @@ async def stage_local_files(
                 normalized_md=markdown,
                 created_at="",  # optional
                 page_count_hint=page_hint,
+                save_filename=save_name,
                 committed=False,
             )
             store.add(sid, item)
@@ -293,7 +304,7 @@ async def stage_local_files(
                 "sid": sid, "item_id": item.id, "filename": item.filename,
                 "size_bytes": size_bytes, "mime_type": item.mime_type,
                 "sha_prefix": sha[:12], "source": meta.get("source"),
-                "page_hint": page_hint
+                "page_hint": page_hint, "save_filename": save_name
             }))
             logger.info("scratchpad.convert.done %s", json.dumps({"sid": sid, "item_id": item.id}))
         except Exception as e:
@@ -327,8 +338,6 @@ async def stage_local_files(
     # Main body: no change to target (we rely on OOB; form uses hx-swap='none')
     resp = HTMLResponse(oob, status_code=200)
     return _with_sid_cookie(resp, sid)
-
-@router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     html = _render_full_list_html(sid)
@@ -349,8 +358,6 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
             html += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
     resp = HTMLResponse(html)
     return _with_sid_cookie(resp, sid)
-
-
 @router.post("/item/{item_id}/meta", response_class=HTMLResponse)
 def update_meta(
     item_id: str,
@@ -361,17 +368,33 @@ def update_meta(
     pub_date: Optional[str] = Form(None),
     category: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    save_filename: Optional[str] = Form(None),
 ) -> HTMLResponse:
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     sid = get_or_create_sid(request, response)
+    # First, update core fields
     item = store.update_meta(
         sid, item_id,
         title=title, author=author, pub_date=pub_date, category=category, notes=notes
     )
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
+
+    # Then sanitize/persist save_filename if provided
+    if save_filename is not None:
+        try:
+            fallback = (title or item.title or Path(item.filename).stem or "document")
+        except Exception:
+            fallback = "document"
+        safe_name = sanitize_save_filename(save_filename, fallback)
+        # Persist via store.update_meta to keep manifest flush consistent
+        item = store.update_meta(sid, item_id, save_filename=safe_name) or item
+
     logger.info("scratchpad.meta.updated %s", json.dumps({
         "sid": sid, "item_id": item_id,
-        "title": item.title, "author": item.author, "pub_date": item.pub_date, "category": item.category
+        "title": item.title, "author": item.author, "pub_date": item.pub_date,
+        "category": item.category, "save_filename": item.save_filename
     }))
     row = _render_row(item, sid) + f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     resp = HTMLResponse(row, status_code=200)
@@ -427,10 +450,10 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
         body += '<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>'
     resp = HTMLResponse(body, status_code=200, headers=headers)
     return _with_sid_cookie(resp, sid)
-
-
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str) -> Document:
     """Write normalized file, create rows, attach Scratch Pad metadata, and return Document."""
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     md_bytes = item.normalized_md.encode("utf-8", "replace")
     md_sha = compute_sha256(md_bytes)
     size_bytes = len(md_bytes)
@@ -464,7 +487,6 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
         try:
             notes = f"{source_note}\n\n{item.notes}" if source_note else item.notes
         except Exception:
-            # Best-effort; do not fail commit if string ops blow up
             notes = source_note or ""
 
     ver = DocumentVersion(document_id=doc.id, version_number=1, notes=notes)
@@ -472,10 +494,16 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
     db.flush()
     doc.head_version_id = ver.id
 
-    # Write normalized file currently to source.md (save_filename guard to follow in next slice)
+    # Determine final normalized filename (enforce .md) and write it
+    try:
+        fallback_stem = (item.title or Path(item.filename).stem or "document")
+    except Exception:
+        fallback_stem = "document"
+    final_name = sanitize_save_filename(item.save_filename, fallback_stem)
+
     norm_dir = DATA_ROOT / "normalized" / str(doc.id) / "v0001"
     _ensure_dir(norm_dir)
-    dest = norm_dir / "source.md"
+    dest = norm_dir / final_name
     dest.write_bytes(md_bytes)
 
     asset = FileAsset(
@@ -491,8 +519,6 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
     db.commit()
     db.refresh(doc)
     return doc
-
-
 @router.post("/item/{item_id}/commit", response_class=HTMLResponse)
 def commit_item(
     item_id: str,
@@ -505,14 +531,38 @@ def commit_item(
     Commit a single scratchpad item to DB/disk, but keep the row and mark it as committed.
     Also append a Docs row (OOB), refresh actions, and clear preview if it matched.
     """
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     real_sid = sid or get_or_create_sid(request, response)
     item = store.get(real_sid, item_id)
     if not item:
         logger.info("scratchpad.commit.missing %s", json.dumps({"sid": real_sid, "item_id": item_id}))
         raise HTTPException(status_code=404, detail="Item not found")
 
+    # Compute final name and check for global duplicates among normalized assets
+    try:
+        fallback_stem = (item.title or Path(item.filename).stem or "document")
+    except Exception:
+        fallback_stem = "document"
+    final_name = sanitize_save_filename(item.save_filename, fallback_stem).lower()
+
+    existing_assets = db.execute(
+        select(FileAsset).where(FileAsset.kind == "normalized")
+    ).scalars().all()
+    dup = any(Path(a.path).name.lower() == final_name for a in existing_assets)
+    if dup:
+        # Show a toast and skip commit
+        toast = _toast_html([f"Duplicate filename: {escape(final_name)} — edit 'File name' and try again"])
+        oob = [
+            f'<div id="toast-container" hx-swap-oob="beforeend">{toast}</div>',
+            f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(real_sid)}</div>',
+        ]
+        row_html = _render_row(item, real_sid)
+        resp = HTMLResponse(row_html + "".join(oob), status_code=200)
+        return _with_sid_cookie(resp, real_sid)
+
     doc = _commit_scratch_item_to_db(db, item, source_note="Committed from Scratch Pad")
-    # Mark committed (even if it was a duplicate, we still mark the row to avoid re-commit spam)
+    # Mark committed (even if it was a duplicate content-wise, we mark row to avoid re-commit spam)
     store.mark_committed(real_sid, item_id)
 
     # Clear preview if it referenced this item
@@ -532,8 +582,6 @@ def commit_item(
     row_html = _render_row(store.get(real_sid, item_id), real_sid)
     resp = HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
     return _with_sid_cookie(resp, real_sid)
-
-
 @router.post("/commit_all", response_class=HTMLResponse)
 def commit_all(
     request: Request,
@@ -542,7 +590,10 @@ def commit_all(
 ) -> HTMLResponse:
     """
     Commit all uncommitted items; update rows to 'Committed'; append docs rows OOB; batch toast; refresh actions.
+    Skips any items whose normalized filename would duplicate an existing normalized asset (global).
     """
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
     to_commit = [it for it in items if not it.committed]
@@ -553,14 +604,36 @@ def commit_all(
         resp = HTMLResponse(body, status_code=200)
         return _with_sid_cookie(resp, sid)
 
+    # Build a set of existing normalized basenames (case-insensitive)
+    existing_assets = db.execute(
+        select(FileAsset).where(FileAsset.kind == "normalized")
+    ).scalars().all()
+    existing_names = {Path(a.path).name.lower() for a in existing_assets}
+
     updated_rows: List[str] = []
     docs_rows: List[str] = []
     preview_cleared = False
     lp = get_last_preview(sid)
+    skipped: List[str] = []
+    committed_count = 0
 
     for it in to_commit:
+        try:
+            fallback_stem = (it.title or Path(it.filename).stem or "document")
+        except Exception:
+            fallback_stem = "document"
+        final_name = sanitize_save_filename(it.save_filename, fallback_stem).lower()
+
+        if final_name in existing_names:
+            skipped.append(final_name)
+            continue
+
         doc = _commit_scratch_item_to_db(db, it, source_note="Committed (batch) from Scratch Pad")
         store.mark_committed(sid, it.id)
+        committed_count += 1
+        # Update local set to prevent duplicates within the same batch
+        existing_names.add(final_name)
+
         docs_rows.append(_render_doc_row(doc))
         # Row update OOB via outerHTML
         updated_rows.append(f'<div id="sp-{it.id}" hx-swap-oob="outerHTML">{_render_row(store.get(sid, it.id), sid)}</div>')
@@ -578,8 +651,12 @@ def commit_all(
     # OOB preview clear if needed
     if preview_cleared:
         oob.append('<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>')
+
     # Batch toast
-    oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed {len(to_commit)} item(s)"])}</div>')
+    parts = [f"Committed {committed_count} item(s)"]
+    if skipped:
+        parts.append(f"Skipped {len(skipped)} duplicate name(s): {', '.join(escape(s) for s in skipped)}")
+    oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html(parts)}</div>')
 
     resp = HTMLResponse("".join(oob), status_code=200)
     return _with_sid_cookie(resp, sid)
