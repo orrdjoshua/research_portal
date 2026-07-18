@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -40,6 +39,14 @@ DATA_ROOT = PROJECT_ROOT / "data"
 
 def _ensure_dir(p: Path) -> None:
     p.mkdir(parents=True, exist_ok=True)
+
+
+def _with_sid_cookie(resp: HTMLResponse, sid: str) -> HTMLResponse:
+    """
+    Ensure rp_sid cookie is set on the actual returned response.
+    """
+    resp.set_cookie(key="rp_sid", value=sid, path="/", httponly=False, samesite="Lax")
+    return resp
 
 
 def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
@@ -141,6 +148,13 @@ def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
     return ["".join(p).strip() for p in pages]
 
 
+def _render_full_list_html(sid: str) -> str:
+    items = store.list_items(sid)
+    if not items:
+        return '<div class="sp-empty note">Scratch pad is empty</div>'
+    return "".join(_render_row(it, sid) for it in items)
+
+
 def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int, mode: str) -> tuple[str, int, int]:
     """
     Returns (html, normalized_page, total_pages) for the preview content.
@@ -225,15 +239,15 @@ async def stage_local_files(
     title: Optional[str] = None,
 ) -> HTMLResponse:
     """
-    Stage one or more local files into the scratch pad (persisted to data/tmp/scratchpad):
-    - Validates and converts to Markdown in-memory.
+    Stage files into the scratch pad (persisted to data/tmp/scratchpad per-SID):
+    - Validates and converts to Markdown.
     - Persists to disk per-SID for refresh survival.
-    - Returns rows to append to #scratchpad-list plus OOB toast and actions refresh.
+    - Returns OOB updates (toast, actions, full list refresh) and leaves main target untouched (hx-swap='none').
     """
     sid = get_or_create_sid(request, response)
     logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
 
-    rows_html: List[str] = []
+    rows_added = 0
     success_files: List[str] = []
     fail_files: List[str] = []
 
@@ -271,6 +285,8 @@ async def stage_local_files(
                 committed=False,
             )
             store.add(sid, item)
+            rows_added += 1
+            success_files.append(uf.filename or "upload")
 
             logger.info("scratchpad.added %s", json.dumps({
                 "sid": sid, "item_id": item.id, "filename": item.filename,
@@ -278,20 +294,14 @@ async def stage_local_files(
                 "sha_prefix": sha[:12], "source": meta.get("source"),
                 "page_hint": page_hint
             }))
-            logger.info("scratchpad.convert.done %s", json.dumps({
-                "sid": sid, "item_id": item.id
-            }))
-
-            rows_html.append(_render_row(item, sid))
-            success_files.append(uf.filename or "upload")
+            logger.info("scratchpad.convert.done %s", json.dumps({"sid": sid, "item_id": item.id}))
         except Exception as e:
             fail_files.append(getattr(uf, 'filename', 'unknown') or 'unknown')
             logger.error("scratchpad.error %s", json.dumps({
                 "sid": sid, "filename": getattr(uf, 'filename', 'unknown'), "error": e.__class__.__name__
             }))
-            # Continue with other files
 
-    # Build a toast summary (OOB) and clear spinner (OOB)
+    # Toast summary
     succ_count = len(success_files)
     fail_count = len(fail_files)
     title_line = f"{succ_count} file{'s' if succ_count != 1 else ''} staged"
@@ -304,35 +314,30 @@ async def stage_local_files(
         lines.append(f"Failed: {', '.join(fail_files)}")
     toast_html = _toast_html(lines)
 
+    # OOB updates: clear status, toast, actions bar, and FULL list refresh to avoid race with initial load
+    full_list_html = _render_full_list_html(sid)
     oob = (
         '<div id="sp-status" hx-swap-oob="innerHTML"></div>'
         f'<div id="toast-container" hx-swap-oob="beforeend">{toast_html}</div>'
         f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+        f'<div id="scratchpad-list" hx-swap-oob="innerHTML">{full_list_html}</div>'
     )
 
-    if not rows_html:
-        return HTMLResponse('<div class="note">No files staged (empty?)</div>' + oob, status_code=200)
-
-    return HTMLResponse("".join(rows_html) + oob, status_code=200)
+    # Main body: no change to target (we rely on OOB; form uses hx-swap='none')
+    resp = HTMLResponse(oob, status_code=200)
+    return _with_sid_cookie(resp, sid)
 
 
 @router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
-    items = store.list_items(sid)
-
-    if not items:
-        base = '<div class="sp-empty note">Scratch pad is empty</div>'
-        # refresh action bar even if empty
-        base += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
-        return HTMLResponse(base)
-
-    rows = "".join(_render_row(it, sid) for it in items)
-    rows += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
+    html = _render_full_list_html(sid)
+    # Always refresh actions via OOB
+    html += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     # Rehydrate last preview (OOB) if still valid
     lp = get_last_preview(sid)
     if lp:
-        item = next((it for it in items if it.id == lp.item_id), None)
+        item = store.get(sid, lp.item_id)
         if item:
             preview_html, _, _ = _render_preview_html(
                 item=item,
@@ -341,9 +346,9 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
                 per_chars=max(500, min(20000, lp.per_chars)),
                 mode=lp.mode if lp.mode in {"auto", "pdf", "chars"} else "auto",
             )
-            rows += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
-
-    return HTMLResponse(rows)
+            html += f'<div id="scratchpad-preview" hx-swap-oob="innerHTML">{preview_html}</div>'
+    resp = HTMLResponse(html)
+    return _with_sid_cookie(resp, sid)
 
 
 @router.post("/item/{item_id}/meta", response_class=HTMLResponse)
@@ -368,9 +373,9 @@ def update_meta(
         "sid": sid, "item_id": item_id,
         "title": item.title, "author": item.author, "pub_date": item.pub_date, "category": item.category
     }))
-    # Also refresh global actions bar in case titles affect nothing (safe)
     row = _render_row(item, sid) + f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
-    return HTMLResponse(row, status_code=200)
+    resp = HTMLResponse(row, status_code=200)
+    return _with_sid_cookie(resp, sid)
 
 
 @router.get("/preview", response_class=HTMLResponse)
@@ -402,7 +407,8 @@ def preview(
     logger.info("scratchpad.preview %s", json.dumps({
         "sid": real_sid, "item_id": id, "page": page_norm, "total_pages": total_pages, "mode": mode, "per_chars": per_chars
     }))
-    return HTMLResponse(preview_html, status_code=200)
+    resp = HTMLResponse(preview_html, status_code=200)
+    return _with_sid_cookie(resp, real_sid)
 
 
 @router.delete("/item/{item_id}", response_class=HTMLResponse)
@@ -419,7 +425,8 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
     body = f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     if cleared:
         body += '<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>'
-    return HTMLResponse(body, status_code=200, headers=headers)
+    resp = HTMLResponse(body, status_code=200, headers=headers)
+    return _with_sid_cookie(resp, sid)
 
 
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str) -> Document:
@@ -510,7 +517,8 @@ def commit_item(
 
     # Main body replaces the row to show "Committed"
     row_html = _render_row(store.get(real_sid, item_id), real_sid)
-    return HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
+    resp = HTMLResponse(row_html + "".join(oob_parts), status_code=200, headers=headers)
+    return _with_sid_cookie(resp, real_sid)
 
 
 @router.post("/commit_all", response_class=HTMLResponse)
@@ -529,7 +537,8 @@ def commit_all(
         # No-op; still update actions to ensure proper disabled label
         body = f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
         body += f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html(["No uncommitted items"])}</div>'
-        return HTMLResponse(body, status_code=200)
+        resp = HTMLResponse(body, status_code=200)
+        return _with_sid_cookie(resp, sid)
 
     updated_rows: List[str] = []
     docs_rows: List[str] = []
@@ -559,8 +568,8 @@ def commit_all(
     # Batch toast
     oob.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Committed {len(to_commit)} item(s)"])}</div>')
 
-    # No main body needed; rely on OOB updates (hx-swap='none' on the button)
-    return HTMLResponse("".join(oob), status_code=200)
+    resp = HTMLResponse("".join(oob), status_code=200)
+    return _with_sid_cookie(resp, sid)
 
 
 @router.delete("/clear_committed", response_class=HTMLResponse)
@@ -600,7 +609,8 @@ def clear_committed(
     if cleared_preview and lp:
         headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": lp.item_id}})
 
-    return HTMLResponse("".join(body), status_code=200, headers=headers)
+    resp = HTMLResponse("".join(body), status_code=200, headers=headers)
+    return _with_sid_cookie(resp, sid)
 
 
 @router.delete("/clear_all", response_class=HTMLResponse)
@@ -623,4 +633,5 @@ def clear_all(
     body.append(f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>')
     body.append(f'<div id="toast-container" hx-swap-oob="beforeend">{_toast_html([f"Cleared {count} item(s)"])}</div>')
 
-    return HTMLResponse("".join(body), status_code=200)
+    resp = HTMLResponse("".join(body), status_code=200)
+    return _with_sid_cookie(resp, sid)
