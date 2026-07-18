@@ -261,7 +261,7 @@ h2 {
 }
 
 /* Add/remove this class on each heartbeat event to trigger one-off pulse */
-#heartbeat-orb.pulsing {
+.pulsing {
     animation: orbPulse 350ms ease-in-out;
 }
 
