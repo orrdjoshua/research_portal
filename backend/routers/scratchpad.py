@@ -326,7 +326,6 @@ async def stage_local_files(
     # Main body: no change to target (we rely on OOB; form uses hx-swap='none')
     resp = HTMLResponse(oob, status_code=200)
     return _with_sid_cookie(resp, sid)
-@router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     html = _render_full_list_html(sid)
@@ -428,18 +427,18 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
 
 
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str) -> Document:
-    """Common commit logic: writes normalized file, creates rows, returns fresh Document."""
+    """Write normalized file, create rows, attach Scratch Pad metadata, and return Document."""
     md_bytes = item.normalized_md.encode("utf-8", "replace")
     md_sha = compute_sha256(md_bytes)
     size_bytes = len(md_bytes)
-    display_title = (item.title or _safe_default_title(item.filename, item.title) or "Untitled")
+    display_title = _safe_default_title(item.filename, item.title) or "Untitled"
 
     # Dedupe by checksum of normalized MD
     existing = db.execute(select(Document).where(Document.checksum_sha256 == md_sha)).scalars().first()
     if existing:
         return existing
 
-    # Create new rows
+    # Create new rows with Scratch Pad metadata persisted to DB
     doc = Document(
         title=display_title,
         source_type="scratch",
@@ -448,16 +447,29 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
         size_bytes=size_bytes,
         checksum_sha256=md_sha,
         status="ingested",
+        # Persisted metadata from Scratch Pad:
+        author=item.author,
+        category=item.category,
+        pub_date=item.pub_date,
     )
     db.add(doc)
     db.flush()
 
-    ver = DocumentVersion(document_id=doc.id, version_number=1, notes=source_note)
+    # Combine commit source note with user 'notes' if present
+    notes = source_note
+    if item.notes:
+        try:
+            notes = f"{source_note}\n\n{item.notes}" if source_note else item.notes
+        except Exception:
+            # Best-effort; do not fail commit if string ops blow up
+            notes = source_note or ""
+
+    ver = DocumentVersion(document_id=doc.id, version_number=1, notes=notes)
     db.add(ver)
     db.flush()
     doc.head_version_id = ver.id
 
-    # Write normalized file
+    # Write normalized file currently to source.md (save_filename guard to follow in next slice)
     norm_dir = DATA_ROOT / "normalized" / str(doc.id) / "v0001"
     _ensure_dir(norm_dir)
     dest = norm_dir / "source.md"
