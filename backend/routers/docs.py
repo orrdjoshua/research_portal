@@ -290,3 +290,51 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
         },
         "items": items
     }
+@router.get("/preview", response_class=HTMLResponse)
+def preview_document(
+    id: str,
+    limit_chars: int = 4000,
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Return a minimal HTML fragment previewing the normalized Markdown for a document's head version.
+    """
+    from uuid import UUID
+    from html import escape
+
+    try:
+        doc_id = UUID(id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid id")
+
+    doc = db.get(Document, doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    ver = db.get(DocumentVersion, getattr(doc, "head_version_id", None)) if getattr(doc, "head_version_id", None) else None
+    if not ver:
+        return HTMLResponse(f'<div class="note">No version found for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+
+    norm = db.execute(
+        select(FileAsset).where(FileAsset.version_id == ver.id, FileAsset.kind == "normalized")
+    ).scalars().first()
+    if not norm or not getattr(norm, "path", None):
+        return HTMLResponse(f'<div class="note">No normalized artifact for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+
+    try:
+        p = (PROJECT_ROOT / Path(norm.path)).resolve()
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        text = ""
+
+    snippet = text[: max(0, int(limit_chars))]
+    title = escape(doc.title or "Untitled")
+    meta = f"{escape(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+
+    html = (
+        f'<div class="db-preview">'
+        f'  <div class="header"><strong>{title}</strong> <span class="meta">{meta}</span></div>'
+        f'  <pre class="content" style="white-space: pre-wrap;">{escape(snippet)}</pre>'
+        f'</div>'
+    )
+    return HTMLResponse(html)
