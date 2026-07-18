@@ -449,10 +449,10 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
         body += '<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>'
     resp = HTMLResponse(body, status_code=200, headers=headers)
     return _with_sid_cookie(resp, sid)
-
-
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str) -> Document:
     """Write normalized file, create rows, attach Scratch Pad metadata, and return Document."""
+    from ..services.scratchpad import sanitize_save_filename  # local import
+
     md_bytes = item.normalized_md.encode("utf-8", "replace")
     md_sha = compute_sha256(md_bytes)
     size_bytes = len(md_bytes)
@@ -486,7 +486,6 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
         try:
             notes = f"{source_note}\n\n{item.notes}" if source_note else item.notes
         except Exception:
-            # Best-effort; do not fail commit if string ops blow up
             notes = source_note or ""
 
     ver = DocumentVersion(document_id=doc.id, version_number=1, notes=notes)
@@ -494,10 +493,16 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, source_note: str)
     db.flush()
     doc.head_version_id = ver.id
 
-    # Write normalized file currently to source.md (save_filename guard to follow in next slice)
+    # Determine final normalized filename (enforce .md) and write it
+    try:
+        fallback_stem = (item.title or Path(item.filename).stem or "document")
+    except Exception:
+        fallback_stem = "document"
+    final_name = sanitize_save_filename(item.save_filename, fallback_stem)
+
     norm_dir = DATA_ROOT / "normalized" / str(doc.id) / "v0001"
     _ensure_dir(norm_dir)
-    dest = norm_dir / "source.md"
+    dest = norm_dir / final_name
     dest.write_bytes(md_bytes)
 
     asset = FileAsset(
