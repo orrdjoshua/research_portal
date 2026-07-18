@@ -227,7 +227,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
             f'  <td>{escape(src)}</td>'
             f'  <td>{fname}</td>'
             f'  <td>{mime}</td>'
-            f  '  <td>' + size + '</td>'
+            f'  <td>' + size + '</td>'
             f'  <td>{stat}</td>'
             f'  <td>{created_s}</td>'
             f'  <td>{updated_s}</td>'
