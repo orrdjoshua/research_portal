@@ -77,14 +77,19 @@ def _render_actions_bar(sid: str) -> str:
         f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
         f'</div>'
     )
-
-
 def _render_row(item: ScratchItem, sid: str) -> str:
     title_display = escape(item.title or _safe_default_title(item.filename, item.title))
     author = escape(item.author or "")
     pub_date = escape(item.pub_date or "")
     category = escape(item.category or "")
     notes = escape(item.notes or "")
+    # default visible file name suggestion; sanitization enforced server-side on save/commit
+    try:
+        default_name = (item.title or Path(item.filename).stem or "document") + ".md"
+    except Exception:
+        default_name = "document.md"
+    file_name_display = escape(item.save_filename or default_name)
+
     committed_class = "btn-commit committed" if item.committed else "btn-commit"
     committed_attr = "disabled" if item.committed else ""
     committed_label = "Committed" if item.committed else "Commit"
@@ -115,6 +120,8 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         f'        <input type="text" name="pub_date" value="{pub_date}" placeholder="YYYY or YYYY-MM-DD" /></div>'
         f'      <div class="field-row"><label>Category</label>'
         f'        <input type="text" name="category" value="{category}" /></div>'
+        f'      <div class="field-row"><label>File name</label>'
+        f'        <input type="text" name="save_filename" value="{file_name_display}" /></div>'
         f'      <div class="field-row"><label>Notes</label>'
         f'        <textarea name="notes" rows="2">{notes}</textarea></div>'
         f'      <div class="actions">'
