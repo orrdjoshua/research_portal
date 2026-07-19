@@ -1,0 +1,14 @@
+<div id="sp-status" hx-swap-oob="innerHTML"></div>
+
+<div id="toast-container" hx-swap-oob="beforeend">
+  {% set lines = toast_lines %}
+  {% include 'partials/toast.html' %}
+</div>
+
+<div id="sp-actions" hx-swap-oob="outerHTML">
+  {% include 'partials/scratchpad/actions.html' %}
+</div>
+
+<div id="scratchpad-list" hx-swap-oob="innerHTML">
+  {% include 'partials/scratchpad/list.html' %}
+</div>

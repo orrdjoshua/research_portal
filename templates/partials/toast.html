@@ -1,0 +1,10 @@
+<div class="toast autodismiss"
+     _="on animationend remove me
+        on mouseenter remove .autodismiss from me then set my style.opacity to 1
+        on mouseleave add .autodismiss to me">
+  <div class="title">Scratch Pad</div>
+  {% for line in lines %}
+    <div>{{ line }}</div>
+  {% endfor %}
+  <button class="close" _="on click remove the closest .toast">Close</button>
+</div>

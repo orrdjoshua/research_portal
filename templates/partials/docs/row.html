@@ -1,0 +1,6 @@
+<div class="doc-row" data-doc-id="{{ doc.id }}">
+  <span class="title">{{ doc.title or 'Untitled' }}</span>
+  <span class="meta">{{ doc.mime_type or '' }}</span>
+  <span class="bytes">{{ doc.size_bytes or 0 }} B</span>
+  <code class="checksum">{{ (doc.checksum_sha256 or '')[:12] }}…</code>
+</div>

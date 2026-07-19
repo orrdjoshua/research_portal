@@ -1,0 +1,14 @@
+<div class="sp-preview" data-sp-id="{{ item.id }}">
+  <div class="nav">
+    <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page={{ prev_page }}&per_chars={{ per_chars }}&mode={{ mode }}"
+            hx-target="#scratchpad-preview"
+            hx-swap="innerHTML"
+            {% if disabled_prev %}disabled{% endif %}>Prev</button>
+    <span>Page {{ page }} / {{ total_pages }}</span>
+    <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page={{ next_page }}&per_chars={{ per_chars }}&mode={{ mode }}"
+            hx-target="#scratchpad-preview"
+            hx-swap="innerHTML"
+            {% if disabled_next %}disabled{% endif %}>Next</button>
+  </div>
+  <div class="content" style="white-space: pre-wrap;">{{ content }}</div>
+</div>

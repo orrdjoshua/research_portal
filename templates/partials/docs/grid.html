@@ -1,0 +1,42 @@
+{% if not rows %}
+  <div class="docs-empty note">No documents yet</div>
+{% else %}
+  <table class="db-grid">
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Category</th>
+        <th>Author</th>
+        <th>Pub&nbsp;Date</th>
+        <th>Source</th>
+        <th>Filename</th>
+        <th>MIME</th>
+        <th>Size</th>
+        <th>Status</th>
+        <th>Created</th>
+        <th>Updated</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+        <tr class="db-row"
+            hx-get="/docs/preview?id={{ r.id }}"
+            hx-target="#db-preview"
+            hx-swap="innerHTML"
+            style="cursor:pointer">
+          <td>{{ r.title or 'Untitled' }}</td>
+          <td>{{ r.category or '' }}</td>
+          <td>{{ r.author or '' }}</td>
+          <td>{{ r.pub_date or '' }}</td>
+          <td>{{ r.source or '' }}</td>
+          <td>{{ r.norm_name or '' }}</td>
+          <td>{{ r.mime_type or '' }}</td>
+          <td>{{ (r.size_bytes or 0) | human_bytes }}</td>
+          <td>{{ r.status or '' }}</td>
+          <td>{{ r.created_at or '' }}</td>
+          <td>{{ r.updated_at or '' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}

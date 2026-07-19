@@ -1,0 +1,28 @@
+<div id="sp-actions" class="sp-actions">
+  <button id="sp-commit-all-btn"
+          class="color1{% if not any_uncommitted %} disabled{% endif %}"
+          hx-post="/scratchpad/commit_all"
+          hx-target="#scratchpad-list"
+          hx-swap="none"
+          {% if not any_uncommitted %}disabled{% endif %}>
+    {% if any_uncommitted %}Commit All{% else %}Committed{% endif %}
+  </button>
+
+  <button id="sp-clear-committed-btn"
+          class="color1{% if not any_committed %} disabled{% endif %}"
+          hx-delete="/scratchpad/clear_committed"
+          hx-target="#scratchpad-list"
+          hx-swap="innerHTML"
+          {% if not any_committed %}disabled{% endif %}>
+    Remove committed
+  </button>
+
+  <button id="sp-clear-all-btn"
+          class="danger{% if not any_items %} disabled{% endif %}"
+          hx-delete="/scratchpad/clear_all"
+          hx-target="#scratchpad-list"
+          hx-swap="innerHTML"
+          {% if not any_items %}disabled{% endif %}>
+    Clear
+  </button>
+</div>

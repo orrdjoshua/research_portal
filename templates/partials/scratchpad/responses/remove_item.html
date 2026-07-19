@@ -1,0 +1,7 @@
+<div id="sp-actions" hx-swap-oob="outerHTML">
+  {% include 'partials/scratchpad/actions.html' %}
+</div>
+
+{% if cleared_preview %}
+  <div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>
+{% endif %}

@@ -138,34 +138,18 @@ def list_recent(db: Session = Depends(get_session), limit: int = 20) -> HTMLResp
         return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
     items = "".join(_render_doc_row(d) for d in rows)
     return HTMLResponse(f'<div id="docs-table">{items}</div>')
-
 @router.get("/grid", response_class=HTMLResponse)
 def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
     """
-    Render a simple server-side HTML table listing recent documents with key columns.
+    Render a server-side HTML table listing recent documents with key columns.
     Clicking a row loads a normalized Markdown preview into #db-preview via /docs/preview.
     """
-    from html import escape
-    from pathlib import Path
-
-    def fmt_bytes(n: int) -> str:
-        try:
-            n = int(n or 0)
-        except Exception:
-            n = 0
-        units = ["B", "KB", "MB", "GB", "TB"]
-        i = 0
-        f = float(n)
-        while f >= 1024 and i < len(units) - 1:
-            f /= 1024.0
-            i += 1
-        return f"{f:.1f} {units[i]}" if i > 0 else f"{n} {units[i]}"
+    from ..services.templating import render_to_string  # local import
 
     rows = db.execute(select(Document).order_by(Document.created_at.desc()).limit(limit)).scalars().all()
     if not rows:
         return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
 
-    # Precompute normalized file names and version info similar to /docs/list.json
     def norm_info_for(doc: Document):
         ver = db.get(DocumentVersion, getattr(doc, "head_version_id", None)) if getattr(doc, "head_version_id", None) else None
         norm = None
@@ -181,61 +165,26 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
                     norm_name = None
         return ver, norm, norm_name
 
-    # Build table
-    thead = (
-        "<thead><tr>"
-        "<th>Title</th>"
-        "<th>Category</th>"
-        "<th>Author</th>"
-        "<th>Pub&nbsp;Date</th>"
-        "<th>Source</th>"
-        "<th>Filename</th>"
-        "<th>MIME</th>"
-        "<th>Size</th>"
-        "<th>Status</th>"
-        "<th>Created</th>"
-        "<th>Updated</th>"
-        "</tr></thead>"
-    )
-
-    body_rows = []
+    rows_data = []
     for d in rows:
-        ver, norm, norm_name = norm_info_for(d)
-        src = "web" if (d.source_type or "") == "web" else (d.source_type or "")
-        title = escape(d.title or "Untitled")
-        cat = escape(getattr(d, "category", "") or "")
-        auth = escape(getattr(d, "author", "") or "")
-        pdate = escape(getattr(d, "pub_date", "") or "")
-        fname = escape(norm_name or "")
-        mime = escape(d.mime_type or "")
-        size = fmt_bytes(d.size_bytes or 0)
-        stat = escape(d.status or "")
-        created = getattr(d, "created_at", None)
-        updated = getattr(d, "updated_at", None)
-        created_s = escape(created.isoformat()) if created else ""
-        updated_s = escape(updated.isoformat()) if updated else ""
-        # Row is clickable: loads preview into #db-preview
-        body_rows.append(
-            f'<tr class="db-row" '
-            f'    hx-get="/docs/preview?id={d.id}" '
-            f'    hx-target="#db-preview" hx-swap="innerHTML" '
-            f'    style="cursor:pointer">'
-            f'  <td>{title}</td>'
-            f'  <td>{cat}</td>'
-            f'  <td>{auth}</td>'
-            f'  <td>{pdate}</td>'
-            f'  <td>{escape(src)}</td>'
-            f'  <td>{fname}</td>'
-            f'  <td>{mime}</td>'
-            f'  <td>' + size + '</td>'
-            f'  <td>{stat}</td>'
-            f'  <td>{created_s}</td>'
-            f'  <td>{updated_s}</td>'
-            f'</tr>'
-        )
+        _, _, norm_name = norm_info_for(d)
+        rows_data.append({
+            "id": str(d.id),
+            "title": d.title or "Untitled",
+            "category": getattr(d, "category", "") or "",
+            "author": getattr(d, "author", "") or "",
+            "pub_date": getattr(d, "pub_date", "") or "",
+            "source": "web" if (d.source_type or "") == "web" else (d.source_type or ""),
+            "norm_name": norm_name or "",
+            "mime_type": d.mime_type or "",
+            "size_bytes": int(d.size_bytes or 0),
+            "status": d.status or "",
+            "created_at": getattr(d, "created_at", None).isoformat() if getattr(d, "created_at", None) else "",
+            "updated_at": getattr(d, "updated_at", None).isoformat() if getattr(d, "updated_at", None) else "",
+        })
 
-    table = '<table class="db-grid">' + thead + "<tbody>" + "".join(body_rows) + "</tbody></table>"
-    return HTMLResponse(table)
+    html = render_to_string("partials/docs/grid.html", {"rows": rows_data})
+    return HTMLResponse(html)
 
 @ingest_router.post("/web", response_class=HTMLResponse)
 async def ingest_from_web(
@@ -397,7 +346,7 @@ def preview_document(
     Return a minimal HTML fragment previewing the normalized Markdown for a document's head version.
     """
     from uuid import UUID
-    from html import escape
+    from ..services.templating import render_to_string  # local import
 
     try:
         doc_id = UUID(id)
@@ -410,13 +359,21 @@ def preview_document(
 
     ver = db.get(DocumentVersion, getattr(doc, "head_version_id", None)) if getattr(doc, "head_version_id", None) else None
     if not ver:
-        return HTMLResponse(f'<div class="note">No version found for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+        return HTMLResponse(render_to_string("partials/docs/preview.html", {
+            "title": doc.title or "Untitled",
+            "meta": f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B",
+            "snippet": "No version found.",
+        }))
 
     norm = db.execute(
         select(FileAsset).where(FileAsset.version_id == ver.id, FileAsset.kind == "normalized")
     ).scalars().first()
     if not norm or not getattr(norm, "path", None):
-        return HTMLResponse(f'<div class="note">No normalized artifact for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+        return HTMLResponse(render_to_string("partials/docs/preview.html", {
+            "title": doc.title or "Untitled",
+            "meta": f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B",
+            "snippet": "No normalized artifact found.",
+        }))
 
     try:
         p = (PROJECT_ROOT / Path(norm.path)).resolve()
@@ -425,14 +382,12 @@ def preview_document(
         text = ""
 
     snippet = text[: max(0, int(limit_chars))]
-    title = escape(doc.title or "Untitled")
-    meta = f"{escape(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+    title = doc.title or "Untitled"
+    meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
 
-    html = (
-        f'<div class="db-preview">'
-        f'  <div class="header"><strong>{title}</strong> <span class="meta">{meta}</span></div>'
-        f'  <pre class="content" style="white-space: pre-wrap;">{escape(snippet)}</pre>'
-        f'</div>'
-    )
+    html = render_to_string("partials/docs/preview.html", {
+        "title": title,
+        "meta": meta,
+        "snippet": snippet,
+    })
     return HTMLResponse(html)
-

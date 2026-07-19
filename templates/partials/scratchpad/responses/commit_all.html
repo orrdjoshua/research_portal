@@ -1,0 +1,36 @@
+{% for it in updated_items %}
+  <div id="sp-{{ it.id }}" hx-swap-oob="outerHTML">
+    {% set item = it %}
+    {% set title_display = (item.title or (item.filename.rsplit('.', 1)[0] if item.filename else 'document')) %}
+    {% set author = item.author or '' %}
+    {% set pub_date = item.pub_date or '' %}
+    {% set category = item.category or '' %}
+    {% set notes = item.notes or '' %}
+    {% set file_name_display = (item.save_filename or ((item.title or (item.filename.rsplit('.',1)[0] if item.filename else 'document')) ~ '.md')) %}
+    {% include 'partials/scratchpad/row.html' %}
+  </div>
+{% endfor %}
+
+{% if docs %}
+  <div id="docs-table" hx-swap-oob="beforeend">
+    {% for d in docs %}
+      {% set doc = d %}
+      {% include 'partials/docs/row.html' %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div id="sp-actions" hx-swap-oob="outerHTML">
+  {% include 'partials/scratchpad/actions.html' %}
+</div>
+
+{% if preview_cleared %}
+  <div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>
+{% endif %}
+
+{% if toast_lines %}
+  <div id="toast-container" hx-swap-oob="beforeend">
+    {% set lines = toast_lines %}
+    {% include 'partials/toast.html' %}
+  </div>
+{% endif %}
