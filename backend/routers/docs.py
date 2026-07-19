@@ -2,13 +2,19 @@ from __future__ import annotations
 
 from html import escape as _escape
 from pathlib import Path
-from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, Form, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from uuid import UUID
+from pathlib import Path
+from typing import Any, Dict
+
+from fastapi import APIRouter, Depends, Body, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from ..db import get_session
 from ..models.document import Document
@@ -16,6 +22,7 @@ from ..models.document import Document
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
 
 router = APIRouter(prefix="/docs")
+ingest_router = APIRouter(prefix="/ingest")
 
 
 def _render_doc_row(doc: Document) -> str:
@@ -31,6 +38,16 @@ def _render_doc_row(doc: Document) -> str:
         f' <code class="checksum">{checksum[:12]}…</code>'
         f"</div>"
     )
+
+
+@router.post("/upload", response_class=HTMLResponse)
+async def deprecated_upload() -> HTMLResponse:
+    return HTMLResponse("<div class='note'>410 Gone — direct upload disabled. Use Scratch Pad.</div>", status_code=410)
+
+
+@ingest_router.post("/web", response_class=HTMLResponse)
+async def deprecated_web_ingest(payload: Dict[str, Any] = Body(...)) -> HTMLResponse:
+    return HTMLResponse("<div class='note'>410 Gone — web ingest disabled. Use URL holding tank.</div>", status_code=410)
 
 
 @router.get("/list", response_class=HTMLResponse)
@@ -152,6 +169,10 @@ def update_document_field(
     allowed = {"title", "author", "category", "pub_date"}
     if field not in allowed:
         raise HTTPException(status_code=400, detail="Field not editable")
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    from uuid import UUID
+    from ..services.templating import render_to_string
 
     try:
         doc_id = UUID(id)
@@ -184,3 +205,13 @@ def update_document_field(
     )
 
     return HTMLResponse(cell_oob + toast_oob, status_code=200)
+    text = (doc.content_md or "")[: max(0, int(limit_chars))]
+    title = doc.title or "Untitled"
+    meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+
+    html = render_to_string("partials/docs/preview.html", {
+        "title": title,
+        "meta": meta,
+        "snippet": text,
+    })
+    return HTMLResponse(html)

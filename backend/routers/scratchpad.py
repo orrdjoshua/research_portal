@@ -24,7 +24,7 @@ from ..services.scratchpad import (
     paginate_md,
     store,
 )
-from ..services.ui_state import get_last_preview, set_last_preview, clear_last_preview_if
+from ..services.ui_state import get_last_preview, clear_last_preview_if
 
 logger = logging.getLogger("scratchpad")
 
@@ -302,6 +302,8 @@ def update_meta(
         "any_items": any_items,
         "any_uncommitted": any_uncommitted,
         "any_committed": any_committed,
+    }
+        "toast_lines": ["Metadata saved. Use Commit to persist to database."],
     }
     from ..services.templating import render_to_string
     html = render_to_string("partials/scratchpad/responses/update_meta.html", ctx)

@@ -68,6 +68,10 @@
                        on blur put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end">{{ r.pub_date or '' }}</span>
             </form>
           </td>
+          <td>{{ r.title or 'Untitled' }}</td>
+          <td>{{ r.category or '' }}</td>
+          <td>{{ r.author or '' }}</td>
+          <td>{{ r.pub_date or '' }}</td>
           <td>{{ r.source or '' }}</td>
           <td>{{ r.norm_name or '' }}</td>
           <td>{{ r.mime_type or '' }}</td>
