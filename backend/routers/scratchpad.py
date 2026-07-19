@@ -129,13 +129,13 @@ def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
     if len(pages) <= 1:
         return None
     return ["".join(p).strip() for p in pages]
-
-
 def _render_full_list_html(sid: str) -> str:
+    """
+    Render the entire Scratch Pad list using a Jinja partial.
+    """
+    from ..services.templating import render_to_string  # local import
     items = store.list_items(sid)
-    if not items:
-        return '<div class="sp-empty note">Scratch pad is empty</div>'
-    return "".join(_render_row(it, sid) for it in items)
+    return render_to_string("partials/scratchpad/list.html", {"items": items, "sid": sid})
 
 
 def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int, mode: str) -> tuple[str, int, int]:
