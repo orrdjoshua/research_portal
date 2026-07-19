@@ -341,6 +341,9 @@ async def stage_local_files(
     # Main body: no change to target (we rely on OOB; form uses hx-swap='none')
     resp = HTMLResponse(oob, status_code=200)
     return _with_sid_cookie(resp, sid)
+
+
+@router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
     sid = get_or_create_sid(request, response)
     html = _render_full_list_html(sid)
