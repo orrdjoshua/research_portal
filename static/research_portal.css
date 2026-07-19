@@ -140,6 +140,14 @@ button[disabled], .disabled {
     background-color: #ffd6d6;
 }
 
+.btn-commit.committed {
+    background-color: #e8f5e9; /* light green */
+    color: #2e7d32;            /* green text */
+    border-color: #a5d6a7;     /* green border */
+    pointer-events: none;
+    opacity: 0.85;
+}
+
 /* ARTICLES STUFF */
 
 .articlesArea {
@@ -173,6 +181,20 @@ h2 {
 }
 
 /* DISCOVERY AND STORAGE */
+
+/* ===== SCRATCH PAD ===== */
+
+.sp-actions {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0;
+    align-items: center;
+}
+
+div.sp-meta.open > form {
+    display: flex;
+    flex-flow: row wrap;
+}
 
 #scratchpad-preview {
     background-color: rgb(255, 253, 246);
@@ -269,25 +291,6 @@ h2 {
     0%   { transform: scale(1.0); box-shadow: 0 0 0 0 rgba(76,175,80,0.35); }
     50%  { transform: scale(1.6); box-shadow: 0 0 0 8px rgba(76,175,80,0.00); }
     100% { transform: scale(1.0); }
-}
-
-/* ===== Scratch Pad actions bar ===== */
-
-.sp-actions {
-    display: flex;
-    gap: 8px;
-    margin: 8px 0;
-    align-items: center;
-}
-
-/* Per-row commit button state */
-
-.btn-commit.committed {
-    background-color: #e8f5e9; /* light green */
-    color: #2e7d32;            /* green text */
-    border-color: #a5d6a7;     /* green border */
-    pointer-events: none;
-    opacity: 0.85;
 }
 
 /* ===== Toasts (auto-dismiss with hover reset) ===== */
