@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -78,62 +77,36 @@ def _render_actions_bar(sid: str) -> str:
     }
     return render_to_string("partials/scratchpad/actions.html", ctx)
 def _render_row(item: ScratchItem, sid: str) -> str:
-    title_display = escape(item.title or _safe_default_title(item.filename, item.title))
-    author = escape(item.author or "")
-    pub_date = escape(item.pub_date or "")
-    category = escape(item.category or "")
-    notes = escape(item.notes or "")
-    # default visible file name suggestion; sanitization enforced server-side on save/commit
+    """
+    Render a single Scratch Pad row using a Jinja partial.
+    We compute only display defaults here; all markup lives in HTML.
+    """
+    from ..services.templating import render_to_string  # local import
+
+    # Display defaults
     try:
         default_name = (item.title or Path(item.filename).stem or "document") + ".md"
     except Exception:
         default_name = "document.md"
-    file_name_display = escape(item.save_filename or default_name)
 
-    committed_class = "btn-commit committed" if item.committed else "btn-commit"
-    committed_attr = "disabled" if item.committed else ""
-    committed_label = "Committed" if item.committed else "Commit"
-    return (
-        f'<div class="sp-row" id="sp-{item.id}" data-sp-id="{item.id}" data-sid="{sid}">'
-        f'  <span class="title">'
-        f'    <button class="linklike" '
-        f'            _="on click toggle .open on #meta-{item.id} then toggle *display of #meta-{item.id} between \'none\' and \'block\'">'
-        f'      {title_display}'
-        f'    </button>'
-        f'  </span>'
-        f'  <span class="meta">{escape(item.mime_type)} · {item.size_bytes} B · '
-        f'    <code>{escape(item.checksum_sha256[:12])}…</code></span>'
-        f'  <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page=1" '
-        f'          hx-target="#scratchpad-preview" hx-swap="innerHTML">Preview</button>'
-        f'  <button class="color1 {committed_class}" hx-post="/scratchpad/item/{item.id}/commit?sid={sid}" '
-        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML" {committed_attr}>{committed_label}</button>'
-        f'  <button class="danger" hx-delete="/scratchpad/item/{item.id}" '
-        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Remove</button>'
-        f'  <div id="meta-{item.id}" class="sp-meta" style="display:none;margin-top:6px;">'
-        f'    <form hx-post="/scratchpad/item/{item.id}/meta" '
-        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">'
-        f'      <div class="field-row"><label>Title</label>'
-        f'        <input type="text" name="title" value="{title_display}" /></div>'
-        f'      <div class="field-row"><label>Author</label>'
-        f'        <input type="text" name="author" value="{author}" /></div>'
-        f'      <div class="field-row"><label>Pub Date</label>'
-        f'        <input type="text" name="pub_date" value="{pub_date}" placeholder="YYYY or YYYY-MM-DD" /></div>'
-        f'      <div class="field-row"><label>Category</label>'
-        f'        <input type="text" name="category" value="{category}" /></div>'
-        f'      <div class="field-row"><label>File name</label>'
-        f'        <input type="text" name="save_filename" value="{file_name_display}" disabled />'
-        f'        <button type="button" class="color3" '
-        f'                _="on click toggle @disabled on the previous <input/> then if previous <input/>[@disabled] '
-        f'                   put \'Unlock\' into me else put \'Lock\' into me end">Unlock</button></div>'
-        f'      <div class="field-row"><label>Notes</label>'
-        f'        <textarea name="notes" rows="2">{notes}</textarea></div>'
-        f'      <div class="actions">'
-        f'        <button type="submit" class="color1">Save</button>'
-        f'      </div>'
-        f'    </form>'
-        f'  </div>'
-        f'</div>'
-    )
+    title_display = item.title or _safe_default_title(item.filename, item.title)
+    author = item.author or ""
+    pub_date = item.pub_date or ""
+    category = item.category or ""
+    notes = item.notes or ""
+    file_name_display = item.save_filename or default_name
+
+    ctx = {
+        "item": item,
+        "sid": sid,
+        "title_display": title_display,
+        "author": author,
+        "pub_date": pub_date,
+        "category": category,
+        "notes": notes,
+        "file_name_display": file_name_display,
+    }
+    return render_to_string("partials/scratchpad/row.html", ctx)
 
 
 def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
