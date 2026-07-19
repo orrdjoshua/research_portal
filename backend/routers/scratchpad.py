@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from html import escape
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -84,6 +85,27 @@ def _render_row(item: ScratchItem, sid: str) -> str:
     from ..services.templating import render_to_string  # local import
 
     # Display defaults
+    commit_disabled = "" if any_uncommitted else "disabled"
+    commit_label = "Commit All" if any_uncommitted else "Committed"
+    clear_committed_disabled = "" if any_committed else "disabled"
+    clear_disabled = "" if any_items else "disabled"
+    return (
+        f'<div id="sp-actions" class="sp-actions">'
+        f'  <button id="sp-commit-all-btn" class="color1{" disabled" if not any_uncommitted else ""}" '
+        f'          hx-post="/scratchpad/commit_all" hx-target="#scratchpad-list" hx-swap="none" {commit_disabled}>{commit_label}</button>'
+        f'  <button id="sp-clear-committed-btn" class="color1{" disabled" if not any_committed else ""}" '
+        f'          hx-delete="/scratchpad/clear_committed" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_committed_disabled}>Remove committed</button>'
+        f'  <button id="sp-clear-all-btn" class="danger{" disabled" if not any_items else ""}" '
+        f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
+        f'</div>'
+    )
+def _render_row(item: ScratchItem, sid: str) -> str:
+    title_display = escape(item.title or _safe_default_title(item.filename, item.title))
+    author = escape(item.author or "")
+    pub_date = escape(item.pub_date or "")
+    category = escape(item.category or "")
+    notes = escape(item.notes or "")
+    # default visible file name suggestion; sanitization enforced server-side on save/commit
     try:
         default_name = (item.title or Path(item.filename).stem or "document") + ".md"
     except Exception:
@@ -107,6 +129,52 @@ def _render_row(item: ScratchItem, sid: str) -> str:
         "file_name_display": file_name_display,
     }
     return render_to_string("partials/scratchpad/row.html", ctx)
+    file_name_display = escape(item.save_filename or default_name)
+
+    committed_class = "btn-commit committed" if item.committed else "btn-commit"
+    committed_attr = "disabled" if item.committed else ""
+    committed_label = "Committed" if item.committed else "Commit"
+    return (
+        f'<div class="sp-row" id="sp-{item.id}" data-sp-id="{item.id}" data-sid="{sid}">'
+        f'  <span class="title">'
+        f'    <button class="linklike" '
+        f'            _="on click toggle .open on #meta-{item.id} then toggle *display of #meta-{item.id} between \'none\' and \'block\'">'
+        f'      {title_display}'
+        f'    </button>'
+        f'  </span>'
+        f'  <span class="meta">{escape(item.mime_type)} · {item.size_bytes} B · '
+        f'    <code>{escape(item.checksum_sha256[:12])}…</code></span>'
+        f'  <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page=1" '
+        f'          hx-target="#scratchpad-preview" hx-swap="innerHTML">Preview</button>'
+        f'  <button class="color1 {committed_class}" hx-post="/scratchpad/item/{item.id}/commit?sid={sid}" '
+        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML" {committed_attr}>{committed_label}</button>'
+        f'  <button class="danger" hx-delete="/scratchpad/item/{item.id}" '
+        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">Remove</button>'
+        f'  <div id="meta-{item.id}" class="sp-meta" style="display:none;margin-top:6px;">'
+        f'    <form hx-post="/scratchpad/item/{item.id}/meta" '
+        f'          hx-target="#sp-{item.id}" hx-swap="outerHTML">'
+        f'      <div class="field-row"><label>Title</label>'
+        f'        <input type="text" name="title" value="{title_display}" /></div>'
+        f'      <div class="field-row"><label>Author</label>'
+        f'        <input type="text" name="author" value="{author}" /></div>'
+        f'      <div class="field-row"><label>Pub Date</label>'
+        f'        <input type="text" name="pub_date" value="{pub_date}" placeholder="YYYY or YYYY-MM-DD" /></div>'
+        f'      <div class="field-row"><label>Category</label>'
+        f'        <input type="text" name="category" value="{category}" /></div>'
+        f'      <div class="field-row"><label>File name</label>'
+        f'        <input type="text" name="save_filename" value="{file_name_display}" disabled />'
+        f'        <button type="button" class="color3" '
+        f'                _="on click toggle @disabled on the previous <input/> then if previous <input/>[@disabled] '
+        f'                   put \'Unlock\' into me else put \'Lock\' into me end">Unlock</button></div>'
+        f'      <div class="field-row"><label>Notes</label>'
+        f'        <textarea name="notes" rows="2">{notes}</textarea></div>'
+        f'      <div class="actions">'
+        f'        <button type="submit" class="color1">Save</button>'
+        f'      </div>'
+        f'    </form>'
+        f'  </div>'
+        f'</div>'
+    )
 
 
 def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
@@ -205,6 +273,16 @@ def _toast_html(lines: List[str]) -> str:
     """
     from ..services.templating import render_to_string  # local import
     return render_to_string("partials/toast.html", {"lines": lines})
+    body = "".join(f"<div>{escape(line)}</div>" for line in lines)
+    return (
+        '<div class="toast autodismiss" '
+        '_="on animationend remove me '
+        '   on mouseenter remove .autodismiss from me then set my style.opacity to 1 '
+        '   on mouseleave add .autodismiss to me">'
+        f'<div class="title">Scratch Pad</div>{body}'
+        '<button class="close" _="on click remove the closest .toast">Close</button>'
+        '</div>'
+    )
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
     request: Request,

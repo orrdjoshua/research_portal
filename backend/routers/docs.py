@@ -435,4 +435,3 @@ def preview_document(
         f'</div>'
     )
     return HTMLResponse(html)
-
