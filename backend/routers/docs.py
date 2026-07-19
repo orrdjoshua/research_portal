@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+from html import escape as _escape
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, Body, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.orm import Session
+from uuid import UUID
 
 from ..db import get_session
 from ..models.document import Document
@@ -15,7 +16,6 @@ from ..models.document import Document
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
 
 router = APIRouter(prefix="/docs")
-ingest_router = APIRouter(prefix="/ingest")
 
 
 def _render_doc_row(doc: Document) -> str:
@@ -31,16 +31,6 @@ def _render_doc_row(doc: Document) -> str:
         f' <code class="checksum">{checksum[:12]}…</code>'
         f"</div>"
     )
-
-
-@router.post("/upload", response_class=HTMLResponse)
-async def deprecated_upload() -> HTMLResponse:
-    return HTMLResponse("<div class='note'>410 Gone — direct upload disabled. Use Scratch Pad.</div>", status_code=410)
-
-
-@ingest_router.post("/web", response_class=HTMLResponse)
-async def deprecated_web_ingest(payload: Dict[str, Any] = Body(...)) -> HTMLResponse:
-    return HTMLResponse("<div class='note'>410 Gone — web ingest disabled. Use URL holding tank.</div>", status_code=410)
 
 
 @router.get("/list", response_class=HTMLResponse)
@@ -122,7 +112,6 @@ def preview_document(
     limit_chars: int = 4000,
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
-    from uuid import UUID
     from ..services.templating import render_to_string
 
     try:
@@ -144,3 +133,54 @@ def preview_document(
         "snippet": text,
     })
     return HTMLResponse(html)
+
+
+@router.post("/update", response_class=HTMLResponse)
+def update_document_field(
+    id: str = Form(...),
+    field: str = Form(...),
+    value: str = Form(""),
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Inline cell edit: updates a single Document field.
+    Allowed fields: title, author, category, pub_date.
+    Returns:
+      - OOB cell content update for #doc-{id}-{field}
+      - OOB toast message
+    """
+    allowed = {"title", "author", "category", "pub_date"}
+    if field not in allowed:
+        raise HTTPException(status_code=400, detail="Field not editable")
+
+    try:
+        doc_id = UUID(id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid id")
+
+    doc = db.get(Document, doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    # Normalize value (trim)
+    new_val = (value or "").strip()
+    setattr(doc, field, new_val)
+    db.commit()
+    db.refresh(doc)
+
+    # Build OOB updates: the edited cell and a toast
+    cell_id = f"doc-{id}-{field}"
+    safe_val = _escape(new_val)
+
+    # OOB target for the cell (replace innerHTML)
+    cell_oob = f'<span id="{cell_id}" hx-swap-oob="innerHTML">{safe_val}</span>'
+
+    # OOB toast
+    toast_oob = (
+        "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
+        + f"<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Saved {field}</div>"
+        + "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
+        + "</div>"
+    )
+
+    return HTMLResponse(cell_oob + toast_oob, status_code=200)
