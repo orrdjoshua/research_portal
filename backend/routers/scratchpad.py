@@ -115,6 +115,32 @@ def _toast_html(lines: List[str]) -> str:
     from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
 
+@router.get("/preview", response_class=HTMLResponse)
+def preview(
+    id: str,
+    request: Request,
+    response: Response,
+    sid: Optional[str] = Query(None),
+    page: int = Query(1),
+    per_chars: int = Query(PAGE_CHARS_DEFAULT),
+    mode: str = Query("auto"),
+) -> HTMLResponse:
+    """
+    Render a paginated preview of a staged Scratch Pad item.
+    Persists 'last preview' per SID so refresh rehydrates the view.
+    """
+    real_sid = get_or_create_sid(request, response) if not sid else sid
+    item = store.get(real_sid, id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found for preview")
+
+    html, page_used, _total = _render_preview_html(
+        item=item, sid=real_sid, page=max(1, int(page)), per_chars=max(500, min(20000, int(per_chars))), mode=mode if mode in {"auto","pdf","chars"} else "auto"
+    )
+    set_last_preview(real_sid, id, page_used, max(500, min(20000, int(per_chars))), mode if mode in {"auto","pdf","chars"} else "auto")
+    resp = HTMLResponse(html, status_code=200)
+    return _with_sid_cookie(resp, real_sid)
+
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
@@ -210,7 +236,9 @@ async def stage_local_files(
         "any_committed": any_committed,
         "toast_lines": lines,
     })
-    resp = HTMLResponse(html, status_code=200)
+    # Emit a success trigger so the client can clear file input on success only.
+    hx_payload = {"scratchpad:staged": {"count": rows_added, "success": success_files, "failed": fail_files}}
+    resp = HTMLResponse(html, status_code=200, headers={"HX-Trigger": json.dumps(hx_payload)})
     return _with_sid_cookie(resp, sid)
 
 
