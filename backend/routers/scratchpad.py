@@ -57,27 +57,26 @@ def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
         return Path(filename).stem or filename
     except Exception:
         return filename
-
-
 def _render_actions_bar(sid: str) -> str:
-    """Render the global Scratch Pad actions (Commit All, Remove Committed, Clear All) with enabled/disabled states."""
+    """
+    Render the global Scratch Pad actions (Commit All, Remove Committed, Clear All)
+    using a Jinja partial instead of assembling HTML in Python.
+
+    We keep the logic that decides button enable/disable on the server,
+    and pass a minimal context to the template for clarity.
+    """
+    from ..services.templating import render_to_string  # local import to avoid global patching
     any_items = store.any_items(sid)
     any_uncommitted = store.any_uncommitted(sid)
     any_committed = store.any_committed(sid)
-    commit_disabled = "" if any_uncommitted else "disabled"
-    commit_label = "Commit All" if any_uncommitted else "Committed"
-    clear_committed_disabled = "" if any_committed else "disabled"
-    clear_disabled = "" if any_items else "disabled"
-    return (
-        f'<div id="sp-actions" class="sp-actions">'
-        f'  <button id="sp-commit-all-btn" class="color1{" disabled" if not any_uncommitted else ""}" '
-        f'          hx-post="/scratchpad/commit_all" hx-target="#scratchpad-list" hx-swap="none" {commit_disabled}>{commit_label}</button>'
-        f'  <button id="sp-clear-committed-btn" class="color1{" disabled" if not any_committed else ""}" '
-        f'          hx-delete="/scratchpad/clear_committed" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_committed_disabled}>Remove committed</button>'
-        f'  <button id="sp-clear-all-btn" class="danger{" disabled" if not any_items else ""}" '
-        f'          hx-delete="/scratchpad/clear_all" hx-target="#scratchpad-list" hx-swap="innerHTML" {clear_disabled}>Clear</button>'
-        f'</div>'
-    )
+
+    ctx = {
+        "sid": sid,
+        "any_items": any_items,
+        "any_uncommitted": any_uncommitted,
+        "any_committed": any_committed,
+    }
+    return render_to_string("partials/scratchpad/actions.html", ctx)
 def _render_row(item: ScratchItem, sid: str) -> str:
     title_display = escape(item.title or _safe_default_title(item.filename, item.title))
     author = escape(item.author or "")
