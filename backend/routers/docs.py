@@ -346,7 +346,7 @@ def preview_document(
     Return a minimal HTML fragment previewing the normalized Markdown for a document's head version.
     """
     from uuid import UUID
-    from html import escape
+    from ..services.templating import render_to_string  # local import
 
     try:
         doc_id = UUID(id)
@@ -359,13 +359,21 @@ def preview_document(
 
     ver = db.get(DocumentVersion, getattr(doc, "head_version_id", None)) if getattr(doc, "head_version_id", None) else None
     if not ver:
-        return HTMLResponse(f'<div class="note">No version found for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+        return HTMLResponse(render_to_string("partials/docs/preview.html", {
+            "title": doc.title or "Untitled",
+            "meta": f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B",
+            "snippet": "No version found.",
+        }))
 
     norm = db.execute(
         select(FileAsset).where(FileAsset.version_id == ver.id, FileAsset.kind == "normalized")
     ).scalars().first()
     if not norm or not getattr(norm, "path", None):
-        return HTMLResponse(f'<div class="note">No normalized artifact for <strong>{escape(doc.title or "Untitled")}</strong></div>')
+        return HTMLResponse(render_to_string("partials/docs/preview.html", {
+            "title": doc.title or "Untitled",
+            "meta": f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B",
+            "snippet": "No normalized artifact found.",
+        }))
 
     try:
         p = (PROJECT_ROOT / Path(norm.path)).resolve()
@@ -374,13 +382,12 @@ def preview_document(
         text = ""
 
     snippet = text[: max(0, int(limit_chars))]
-    title = escape(doc.title or "Untitled")
-    meta = f"{escape(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+    title = doc.title or "Untitled"
+    meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
 
-    html = (
-        f'<div class="db-preview">'
-        f'  <div class="header"><strong>{title}</strong> <span class="meta">{meta}</span></div>'
-        f'  <pre class="content" style="white-space: pre-wrap;">{escape(snippet)}</pre>'
-        f'</div>'
-    )
+    html = render_to_string("partials/docs/preview.html", {
+        "title": title,
+        "meta": meta,
+        "snippet": snippet,
+    })
     return HTMLResponse(html)
