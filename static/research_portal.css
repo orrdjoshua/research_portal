@@ -191,9 +191,6 @@ h2 {
     align-items: center;
 }
 
-div.sp-meta.open > form {
-    display: flex;
-    flex-flow: row wrap;
 div.sp-meta {
     /* --- don't display the meta until it becomes .open */
     display: none;
