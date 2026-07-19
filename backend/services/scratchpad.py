@@ -8,7 +8,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from math import ceil
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 
 from fastapi import Request, Response
 
@@ -37,6 +37,7 @@ class ScratchItem:
     page_count_hint: int  # heuristic (chars-based), may differ from true doc page count
     save_filename: Optional[str] = None  # desired normalized file name, e.g., "my-doc.md"
     committed: bool = False  # after DB commit, keep row but disable commit action
+    convert_meta: Optional[Dict[str, Any]] = None  # enriched conversion provenance
 
 
 class ScratchpadStore:
@@ -79,7 +80,7 @@ class ScratchpadStore:
             d.pop("normalized_md", None)
             d["md_filename"] = md_path.name
             manifest_items.append(d)
-        manifest = {"sid": sid, "items": manifest_items}
+        manifest = {"sid": sid, "items": manifest_items, "last_access": now_iso()}
         self._manifest_path(sid).write_text(json.dumps(manifest, ensure_ascii=False, indent=0), encoding="utf-8")
 
     def _load_if_needed_locked(self, sid: str) -> None:
@@ -116,6 +117,7 @@ class ScratchpadStore:
                     page_count_hint=int(rec.get("page_count_hint") or 1),
                     save_filename=rec.get("save_filename"),
                     committed=bool(rec.get("committed", False)),
+                    convert_meta=rec.get("convert_meta"),
                 )
                 items[it.id] = it
             self._by_sid[sid] = items
@@ -126,7 +128,6 @@ class ScratchpadStore:
         try:
             sd = self._sid_dir(sid)
             if sd.exists():
-                # best-effort recursive delete
                 for p in sorted(sd.rglob("*"), reverse=True):
                     try:
                         p.unlink()
@@ -235,10 +236,6 @@ class ScratchpadStore:
                 self._save_locked(sid)
 
     def clear_committed(self, sid: str) -> int:
-        """
-        Remove only committed items for the SID (memory + disk).
-        Returns count removed.
-        """
         with self._lock:
             self._load_if_needed_locked(sid)
             bucket = self._by_sid.get(sid, {})
@@ -253,16 +250,11 @@ class ScratchpadStore:
             return len(to_remove)
 
     def clear_all(self, sid: str) -> int:
-        """
-        Remove every scratch item for the SID (memory + disk).
-        Returns count removed.
-        """
         with self._lock:
             self._load_if_needed_locked(sid)
             count = len(self._by_sid.get(sid, {}))
             self._by_sid.pop(sid, None)
             self._loaded_from_disk.pop(sid, None)
-            # delete disk folder
             self._delete_disk_sid(sid)
             return count
 
@@ -286,21 +278,12 @@ def get_or_create_sid(request: Request, response: Response) -> str:
     sid = request.cookies.get("rp_sid")
     if not sid:
         sid = str(uuid.uuid4())
-        # Dev-friendly cookie; tighten later under auth
-        response.set_cookie(
-            key="rp_sid",
-            value=sid,
-            path="/",
-            httponly=False,
-            samesite="Lax",
-        )
+        response.set_cookie(key="rp_sid", value=sid, path="/", httponly=False, samesite="Lax")
+    # Touch manifest last_access indirectly by saving any change soon; explicit calls update on writes.
     return sid
 
 
 def paginate_md(md: str, page: int, page_chars: int = PAGE_CHARS_DEFAULT) -> tuple[str, int]:
-    """
-    Return (slice_text, total_pages) using a simple char-window pagination.
-    """
     total_pages = max(1, ceil(len(md) / page_chars))
     page = max(1, min(page, total_pages))
     start = (page - 1) * page_chars
@@ -313,14 +296,9 @@ def estimate_pages_by_chars(md: str, page_chars: int = PAGE_CHARS_DEFAULT) -> in
 
 
 def sanitize_save_filename(name: Optional[str], fallback_stem: Optional[str] = None) -> str:
-    """
-    Produce a filesystem-safe basename for the normalized artifact.
-    Guarantees a .md extension. Accepts a fallback stem when name is None/blank.
-    """
     import re
     stem = (name or fallback_stem or "document").strip()
-    # Replace illegal/path-like chars, compress whitespace, and reduce to safe set
-    stem = re.sub(r"[\\/:*?\"<>|]+", "-", stem)  # include Windows-reserved
+    stem = re.sub(r"[\\/:*?\"<>|]+", "-", stem)
     stem = re.sub(r"\s+", "-", stem)
     stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem)
     stem = stem.strip("._-") or "document"
@@ -330,8 +308,5 @@ def sanitize_save_filename(name: Optional[str], fallback_stem: Optional[str] = N
 
 
 def default_save_filename(original_filename: str, title: Optional[str]) -> str:
-    """
-    Choose a reasonable default normalized filename based on title or original filename's stem.
-    """
     base = (title or Path(original_filename or "upload").stem or "upload").strip()
     return sanitize_save_filename(base)

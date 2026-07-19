@@ -218,10 +218,10 @@ to 'none'"
                 <h2>Enter a direct URL link for a file/document</h2>
                 <!-- rp:component=IngestFromURL intent='Fetch a remote file and append a DocsTable row' inputs='url,title' outputs='doc_row_html' -->
                 <form id="ingest-form"
-                      hx-post="/ingest/web"
+                      hx-post="/urls/stage"
                       hx-ext="json-enc"
-                      hx-target="#docs-table"
-                      hx-swap="beforeend">
+                      hx-target="#sp-status"
+                      hx-swap="innerHTML">
                   <input type="url" name="url" placeholder="https://example.com/file.pdf" required />
                   <input type="text" name="title" placeholder="Title (optional)" />
                   <button type="submit" class="color1">Fetch &amp; Add</button>
