@@ -1,0 +1,9 @@
+{% include 'partials/scratchpad/list.html' %}
+
+<div id="sp-actions" hx-swap-oob="outerHTML">
+  {% include 'partials/scratchpad/actions.html' %}
+</div>
+
+{% if preview_html %}
+  <div id="scratchpad-preview" hx-swap-oob="innerHTML">{{ preview_html | safe }}</div>
+{% endif %}
