@@ -136,12 +136,13 @@ def _render_full_list_html(sid: str) -> str:
     from ..services.templating import render_to_string  # local import
     items = store.list_items(sid)
     return render_to_string("partials/scratchpad/list.html", {"items": items, "sid": sid})
-
-
 def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int, mode: str) -> tuple[str, int, int]:
     """
-    Returns (html, normalized_page, total_pages) for the preview content.
+    Compute preview content/page numbers, then render the preview via Jinja.
+    Returns (html, normalized_page, total_pages).
     """
+    from ..services.templating import render_to_string  # local import
+
     total_pages = 1
     content = ""
 
@@ -152,7 +153,7 @@ def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int,
             page = max(1, min(page, total_pages))
             content = pdf_pages[page - 1]
         elif mode == "pdf":
-            # Forced PDF mode but could not split; fall back to chars
+            # Forced PDF mode but could not split; fall back to char-window paging
             content, total_pages = paginate_md(item.normalized_md, page=page, page_chars=per_chars)
         else:
             # auto but not PDF-like content
@@ -162,21 +163,23 @@ def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int,
 
     prev_page = max(1, page - 1)
     next_page = min(total_pages, page + 1)
-    disabled_prev = "disabled" if page <= 1 else ""
-    disabled_next = "disabled" if page >= total_pages else ""
+    disabled_prev = page <= 1
+    disabled_next = page >= total_pages
 
-    html = (
-        f'<div class="sp-preview" data-sp-id="{item.id}">'
-        f'  <div class="nav">'
-        f'    <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page={prev_page}&per_chars={per_chars}&mode={mode}" '
-        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_prev}>Prev</button>'
-        f'    <span>Page {page} / {total_pages}</span>'
-        f'    <button hx-get="/scratchpad/preview?id={item.id}&sid={sid}&page={next_page}&per_chars={per_chars}&mode={mode}" '
-        f'            hx-target="#scratchpad-preview" hx-swap="innerHTML" {disabled_next}>Next</button>'
-        f'  </div>'
-        f'  <div class="content" style="white-space: pre-wrap;">{escape(content)}</div>'
-        f'</div>'
-    )
+    ctx = {
+        "item": item,
+        "sid": sid,
+        "page": page,
+        "total_pages": total_pages,
+        "per_chars": per_chars,
+        "mode": mode,
+        "content": content,
+        "prev_page": prev_page,
+        "next_page": next_page,
+        "disabled_prev": disabled_prev,
+        "disabled_next": disabled_next,
+    }
+    html = render_to_string("partials/scratchpad/preview.html", ctx)
     return html, page, total_pages
 
 
