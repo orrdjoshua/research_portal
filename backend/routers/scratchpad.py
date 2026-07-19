@@ -483,7 +483,7 @@ def remove_item(item_id: str, request: Request, response: Response) -> HTMLRespo
 
     headers: Dict[str, str] = {}
     if cleared:
-        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}}})
+        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
 
     resp = HTMLResponse(html, status_code=200, headers=headers)
     return _with_sid_cookie(resp, sid)
