@@ -12,6 +12,7 @@
           hx-target="#scratchpad-preview"
           hx-swap="innerHTML">Preview</button>
 
+
   <div class="sp-row-item-wrapper">
   <span class="title">
     <button class="linklike"
@@ -26,6 +27,7 @@
   <button 
     type="submit" 
     class="color1 sp-meta-save-button"
+    form="sp-meta-form-{{ item.id }}"
     >Save</button>
 
   <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
@@ -64,6 +66,8 @@
 
   <div id="meta-{{ item.id }}" class="sp-meta">
     <form hx-post="/scratchpad/item/{{ item.id }}/meta"
+    <form id="sp-meta-form-{{ item.id }}"
+          hx-post="/scratchpad/item/{{ item.id }}/meta"
           hx-target="#sp-{{ item.id }}"
           hx-swap="outerHTML">
       <div class="field-row"><label>Title</label>

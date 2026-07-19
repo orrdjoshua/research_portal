@@ -2,8 +2,6 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import UUID
 
 from ..db import Base
-
-
 class Document(Base):
     __tablename__ = "document"
 
