@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from .settings import settings
 from .db import engine
 from .services.logging_bus import install_sse_logging, sse_logs
-from .routers.docs import router as docs_router, ingest_router as ingest_router
+from .routers.docs import router as docs_router
 from .routers.scratchpad import router as scratchpad_router
 from .routers.urls import router as urls_router
 from .services.housekeeping import start_scratchpad_ttl_gc
@@ -24,7 +24,6 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Routers
 app.include_router(docs_router)
-app.include_router(ingest_router)
 app.include_router(scratchpad_router)
 app.include_router(urls_router)
 
