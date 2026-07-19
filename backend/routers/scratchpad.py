@@ -199,22 +199,12 @@ def _render_doc_row(doc: Document) -> str:
         f' <code class="checksum">{escape(str(checksum)[:12])}…</code>'
         f"</div>"
     )
-
-
 def _toast_html(lines: List[str]) -> str:
     """
-    Build an auto-dismissing toast (5s fade) that resets on hover.
+    Render a toast using a shared Jinja partial.
     """
-    body = "".join(f"<div>{escape(line)}</div>" for line in lines)
-    return (
-        '<div class="toast autodismiss" '
-        '_="on animationend remove me '
-        '   on mouseenter remove .autodismiss from me then set my style.opacity to 1 '
-        '   on mouseleave add .autodismiss to me">'
-        f'<div class="title">Scratch Pad</div>{body}'
-        '<button class="close" _="on click remove the closest .toast">Close</button>'
-        '</div>'
-    )
+    from ..services.templating import render_to_string  # local import
+    return render_to_string("partials/toast.html", {"lines": lines})
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
     request: Request,
