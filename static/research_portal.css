@@ -194,6 +194,55 @@ h2 {
 div.sp-meta.open > form {
     display: flex;
     flex-flow: row wrap;
+div.sp-meta {
+    /* --- don't display the meta until it becomes .open */
+    display: none;
+}
+
+.sp-meta-save-button {
+    display: none;
+}
+
+.sp-meta-save-button.open {
+    display: inline;
+    color: green;
+    font-weight: 600;
+}
+
+div.sp-row-item-wrapper > span > button {
+    border-width: 1px;
+    border-style: solid;
+    border-color: green;
+}
+
+div.sp-row-item-wrapper {
+    overflow: auto;
+    display: flex;
+    flex-flow: row;
+    scrollbar-width: none;
+}
+
+div.sp-row-item-wrapper > span {
+    flex: 0 0 auto;
+}
+
+div.sp-meta.open > form {
+    display: flex;
+    flex-flow: row wrap;
+    background-color: transparent;
+    padding: .5em 1em;
+    gap: .5em;
+    border-width: 1px;
+    border-style: solid;
+    border-color: gray;
+    width: auto;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+div.field-row {
+    display: flex;
+    flex-flow: column;
 }
 
 #scratchpad-preview {
@@ -207,7 +256,7 @@ div.sp-meta.open > form {
     border-style: solid;
     border-color: black;
     border-radius: 10px;
-    height: 30vh;
+    max-height: 30vh;
     overflow: auto;
     width: auto;
     min-width: 0;
@@ -222,6 +271,11 @@ div.sp-meta.open > form {
     width: auto;
 }
 
+/* DATABASE */
+
+#db-grid {
+    overflow: auto;
+}
 /* LAYOUT MENU */
 
 .uiLayoutMenu {

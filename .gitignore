@@ -4,3 +4,4 @@ node_modules/
 .qdrant
 __pycache__
 /data
+.dev
