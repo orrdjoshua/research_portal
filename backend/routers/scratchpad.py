@@ -309,6 +309,37 @@ def update_meta(
     resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
 
+@router.get("/preview", response_class=HTMLResponse)
+def preview(
+    request: Request,
+    response: Response,
+    id: str = Query(..., description="Scratch item id"),
+    page: int = Query(1, ge=1),
+    per_chars: int = Query(4000, ge=500, le=20000),
+    sid: Optional[str] = Query(None, description="Override SID to avoid cookie issues"),
+    mode: str = Query("auto", description="auto|pdf|chars"),
+) -> HTMLResponse:
+    real_sid = sid or get_or_create_sid(request, response)
+    item = store.get(real_sid, id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    preview_html, page_norm, total_pages = _render_preview_html(
+        item=item,
+        sid=real_sid,
+        page=page,
+        per_chars=per_chars,
+        mode=mode,
+    )
+
+    # Record last preview state for refresh restoration
+    set_last_preview(real_sid, item_id=id, page=page_norm, per_chars=per_chars, mode=mode)
+
+    logger.info("scratchpad.preview %s", json.dumps({
+        "sid": real_sid, "item_id": id, "page": page_norm, "total_pages": total_pages, "mode": mode, "per_chars": per_chars
+    }))
+    resp = HTMLResponse(preview_html, status_code=200)
+    return _with_sid_cookie(resp, real_sid)
 
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> Document:
     """
