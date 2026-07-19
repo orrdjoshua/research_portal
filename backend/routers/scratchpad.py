@@ -351,6 +351,7 @@ def list_items(request: Request, response: Response) -> HTMLResponse:
     html += f'<div id="sp-actions" hx-swap-oob="outerHTML">{_render_actions_bar(sid)}</div>'
     # Rehydrate last preview (OOB) if still valid
     lp = get_last_preview(sid)
+    items = store.list_items(sid)
     if lp:
         item = next((it for it in items if it.id == lp.item_id), None)
         if item:
