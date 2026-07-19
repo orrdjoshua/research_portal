@@ -147,3 +147,4 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
     meta["strategy"] = "plain"
     meta["converted_ext"] = "txt"
     return data.decode("utf-8", "replace"), meta
+    
