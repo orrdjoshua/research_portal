@@ -1,29 +1,48 @@
 <div class="sp-row" id="sp-{{ item.id }}" data-sp-id="{{ item.id }}" data-sid="{{ sid }}">
+
+  <div class="sp-row-item-wrapper">
   <span class="title">
     <button class="linklike"
-            _="on click toggle .open on #meta-{{ item.id }} then toggle *display of #meta-{{ item.id }} between 'none' and 'block'">
+            _="on click toggle .open on #meta-{{ item.id }} then toggle *display of #meta-{{ item.id }} between 'none' and 'block'
+            then toggle .open on next .sp-meta-save-button then toggle *display of next .sp-meta-save-button between 'inline' and 'none'">
       {{ title_display }}
     </button>
   </span>
   <span class="meta">{{ item.mime_type }} · {{ item.size_bytes }} B ·
     <code>{{ item.checksum_sha256[:12] }}…</code></span>
 
+  <button 
+    type="submit" 
+    class="color1 sp-meta-save-button"
+    >Save</button>
+
   <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
           hx-target="#scratchpad-preview"
-          hx-swap="innerHTML">Preview</button>
+          hx-swap="innerHTML">
+          Preview
+  </button>
 
   <button class="color1 {{ 'btn-commit committed' if item.committed else 'btn-commit' }}"
           hx-post="/scratchpad/item/{{ item.id }}/commit?sid={{ sid }}"
           hx-target="#sp-{{ item.id }}"
           hx-swap="outerHTML"
-          {% if item.committed %}disabled{% endif %}>{{ 'Committed' if item.committed else 'Commit' }}</button>
+          {% if item.committed %}disabled{% endif %}>
+          {{ 'Committed' if item.committed else 'Commit' }}
+    </button>
 
   <button class="danger"
-          hx-delete="/scratchpad/item/{{ item.id }}"
-          hx-target="#sp-{{ item.id }}"
-          hx-swap="outerHTML">Remove</button>
+    hx-delete="/scratchpad/item/{{ item.id }}"
+    hx-target="#sp-{{ item.id }}"
+    hx-swap="outerHTML">
+    Remove
+  </button>
+  </div>
 
-  <div id="meta-{{ item.id }}" class="sp-meta" style="display:none;margin-top:6px;">
+
+
+
+
+  <div id="meta-{{ item.id }}" class="sp-meta">
     <form hx-post="/scratchpad/item/{{ item.id }}/meta"
           hx-target="#sp-{{ item.id }}"
           hx-swap="outerHTML">
@@ -39,17 +58,17 @@
       <div class="field-row"><label>Category</label>
         <input type="text" name="category" value="{{ category }}" /></div>
 
-      <div class="field-row"><label>File name</label>
-        <input type="text" name="save_filename" value="{{ file_name_display }}" disabled />
-        <button type="button" class="color3"
-                _="on click toggle @disabled on the previous <input/> then if previous <input/>[@disabled] put 'Unlock' into me else put 'Lock' into me end">Unlock</button></div>
+      <div class="field-row">
+        <span>
+          <label>File name</label>
+          <button type="button" class="color3"
+          _="on click toggle @disabled on the next <input/> then if next <input/>[@disabled] put 'Unlock' into me else put 'Lock' into me end">Unlock</button>
+        </span>
+          <input type="text" name="save_filename" value="{{ file_name_display }}" disabled />
+        </div>
 
       <div class="field-row"><label>Notes</label>
         <textarea name="notes" rows="2">{{ notes }}</textarea></div>
-
-      <div class="actions">
-        <button type="submit" class="color1">Save</button>
-      </div>
     </form>
   </div>
 </div>
