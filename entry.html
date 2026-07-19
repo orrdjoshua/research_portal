@@ -171,18 +171,30 @@ to 'none'"
                       hx-swap="none"
                       enctype="multipart/form-data"
                       _="on submit put '<div class=&quot;note&quot;>Sending files for conversion…</div>' into #sp-status
-                         on htmx:afterRequest call me.reset() then put '' into #chosen-files">
-                  <input type="file" name="files" multiple required
+                         on htmx:afterRequest if event.detail.successful then put '<div class=&quot;note&quot;>Processing…</div>' into #sp-status end
+                         on scratchpad:staged from body call me.reset() then put '' into #chosen-files then put 'Idle' into #sp-status">
+                  <input id="file-input" type="file" name="files" multiple required
                          _="on change
                               put '' into #chosen-files
                               if me.files.length > 0
                                 put '<ul class=&quot;chosen-files-list&quot;></ul>' into #chosen-files
                                 for f in me.files
-                                  put '<li>' + f.name + '</li>' at the end of the first .chosen-files-list
+                                  set path to f.webkitRelativePath
+                                  if path and path != ''
+                                    put '<li><code>' + path + '</code> <span class=&quot;size&quot;>(' + f.size + ' B)</span></li>' at the end of the first .chosen-files-list
+                                  else
+                                    put '<li><code>' + f.name + '</code> <span class=&quot;size&quot;>(' + f.size + ' B)</span></li>' at the end of the first .chosen-files-list
+                                  end
                                 end
                               end" />
                   <!-- Chosen files list (rendered by hyperscript on change) -->
                   <div id="chosen-files" class="note"></div>
+                  <button type="button" id="clear-files-btn" class="color3"
+                          _="on click
+                               set the value of #file-input to ''
+                               then put '' into #chosen-files">
+                    Clear Selection
+                  </button>
 
                   <button type="submit" class="color1">Send to Scratch Pad</button>
                 </form>
