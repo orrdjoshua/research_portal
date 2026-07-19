@@ -1,0 +1,12 @@
+<div class="sp-empty note">Scratch pad is empty</div>
+
+<div id="scratchpad-preview" hx-swap-oob="innerHTML"><div class="note">Select an item to preview</div></div>
+
+<div id="sp-actions" hx-swap-oob="outerHTML">
+  {% include 'partials/scratchpad/actions.html' %}
+</div>
+
+<div id="toast-container" hx-swap-oob="beforeend">
+  {% set lines = toast_lines %}
+  {% include 'partials/toast.html' %}
+</div>
