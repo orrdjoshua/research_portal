@@ -387,6 +387,7 @@ tr.db-row {
 }
 
 .dp-preview {
+.db-preview {
     display: flex;
     flex-flow: column;
     flex: 0 0 auto;
@@ -395,6 +396,7 @@ tr.db-row {
 }
 
 .dp-preview > .nav {
+.db-preview > .header {
     background-color: rgb(255, 254, 252);
     position: sticky;
     top: 0;
@@ -405,6 +407,7 @@ tr.db-row {
 }
 
 .dp-preview > .content {
+.db-preview > .content {
     flex: 0 0 auto;
     text-wrap: wrap;
     white-space: pre-wrap;
@@ -412,6 +415,11 @@ tr.db-row {
     word-break: break-all;
     width: 100%;
 }
+
+.cell-edit:hover {
+    background-color: white;
+}
+
 /* LAYOUT MENU */
 
 .uiLayoutMenu {

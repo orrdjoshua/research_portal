@@ -1,45 +1,7 @@
-<div class="dp-preview">
-  <div class="nav">
-    <button
-      hx-get="/docs/preview?id={{ id }}&page={{ prev_page }}&per_chars={{ per_chars }}"
-      hx-target="#db-preview"
-      hx-swap="innerHTML"
-      {% if page <= 1 %}disabled{% endif %}>
-      Prev
-    </button>
-
-    <span>Page {{ page }} / {{ total_pages }}</span>
-
-    <button
-      hx-get="/docs/preview?id={{ id }}&page={{ next_page }}&per_chars={{ per_chars }}"
-      hx-target="#db-preview"
-      hx-swap="innerHTML"
-      {% if page >= total_pages %}disabled{% endif %}>
-      Next
-    </button>
-
-    <form class="page-jump"
-          hx-get="/docs/preview"
-          hx-target="#db-preview"
-          hx-swap="innerHTML"
-          style="display:inline-flex; align-items:center; gap:4px; margin-left:8px;">
-      <input type="hidden" name="id" value="{{ id }}"/>
-      <input type="hidden" name="per_chars" value="{{ per_chars }}"/>
-
-      <label for="db-page-input" style="font-size:0.85em;">Go to page</label>
-      <input id="db-page-input"
-             type="number"
-             name="page"
-             min="1"
-             max="{{ total_pages }}"
-             value="{{ page }}"
-             style="width:4em;"/>
-
-      <button type="submit" class="color1">Go</button>
-    </form>
-
-    <span class="meta" style="margin-left:auto;">{{ meta }}</span>
+<div class="db-preview">
+  <div class="header">
+    <strong>{{ title }}</strong>
+    <span class="meta">{{ meta }}</span>
   </div>
-
   <pre class="content">{{ snippet }}</pre>
 </div>

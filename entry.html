@@ -290,22 +290,43 @@
                 <h2>Search For Files Online</h2>  
                 </div>
                 <div class="articleContentWrap">
-                <div> status area showing search processes/etc. </div>
-                <h2>Enter a direct URL link for a file/document</h2>
-                <!-- rp:component=IngestFromURL intent='Fetch a remote file and append a DocsTable row' inputs='url,title' outputs='doc_row_html' -->
-                <form id="ingest-form"
-                      hx-post="/urls/stage"
-                      hx-ext="json-enc"
-                      hx-target="#sp-status"
-                      hx-swap="innerHTML">
-                  <input type="url" name="url" placeholder="https://example.com/file.pdf" required />
-                  <input type="text" name="title" placeholder="Title (optional)" />
-                  <button type="submit" class="color1">Fetch &amp; Add</button>
-                </form>
-                <h2>Search a site for all public files:</h2>
-                    <input type="text" id="site-file-search" size="10" />
-                <h2>Try to fuzz a site for folders/files</h2>
-                    <form>various inputs/etc. here for parameters</form>
+                    <h2>Search and Stage by URL</h2>
+                    <!-- rp:component=IngestFromURL intent='Fetch a remote file and append a DocsTable row' inputs='url,title' outputs='doc_row_html' -->
+                    <form id="ingest-form"
+                        hx-post="/urls/stage"
+                        hx-ext="json-enc"
+                        hx-target="#sp-status"
+                        hx-swap="innerHTML">
+                        <button id="addRowSearchandStage" class="color1"
+                            _="hyperscript for "when clicked, add another search and stage row element above all existing below (i.e. immediately after this button)>
+                            +
+                        </button>
+                        <div class="searchAndStageRow">
+                            <input type="url" name="url" placeholder="https://example.com/file.pdf" required />
+                            <input type="text" name="title" placeholder="Title (optional)" />
+                            <!-- This button should simply attempt to access the URL and see if it's real/repsonsive and if it actually contains a file/can be accessed by CURL or whatever tool we are using.  So likely this is a new endpoint "/URL/check and an HTMX request directly for **this unique input row on the form** 
+                            Or does there have to be a unique "form" for each row?" -->
+                            <button 
+                                type="submit" 
+                                class="color1"
+                                _="on click add .checking to button and put 'checking...' in me">
+                                Check
+                            </button>
+                            <!-- the return from the server should replace this button, which will no longer say "check", but instead will say "Send to scratchpad"
+                            The input should become disabled (but still contain the previously entered data), and also the entire form-row should have a light green background (indicating a successful check and ready-to-send-to-scratchp)
+                            If the URL check fails, server response should not modify this form except to add a RED background to this row, display a new <p> with the failure reason/response information, and allow the user to press check again to try again, or enter a new URL and check-again -->
+                            <button 
+                            class_="if previous button has .success then toggle *display on me">
+                            <!-- may be better to do this via HTMX and I'm not sure if that's accurate hyperscript anyway, but that's the idea, only show this button if the row in question is successful checked-->
+                            Send to scratchpad
+                            </button>
+                        </div>
+                        <div class="searchAndStageRow_fromResults" hx-swap="innerHTML">
+                        <!-- HTMX behavior for receiving searchAndStageRows from SERVER
+                        via another component (namely, when we have larger fuzzing or full site search automated
+                        search capacity, that UI area will simply push the discovered bits into this same Search and Stage area, and create as many unique rows as necessary for the incoming items) -->
+                        </div>
+                    </form>
                 </div>
             </article>
 
