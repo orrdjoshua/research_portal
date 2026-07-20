@@ -1,11 +1,34 @@
 <div class="sp-row" id="sp-{{ item.id }}" data-sp-id="{{ item.id }}" data-sid="{{ sid }}">
-  <div class="sp-row-item-wrapper" style="gap:8px; align-items:center;">
+  <div class="sp-row-item-wrapper">
     <span class="title">
-      <button class="linklike"
+      <button class="linklike sp-row-title"
               _="on click toggle .open on #meta-{{ item.id }} then toggle *display of #meta-{{ item.id }} between 'none' and 'block'">
         {{ title_display }}
       </button>
     </span>
+
+    <div class="sp-row-actions">
+      <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
+              hx-target="#scratchpad-preview"
+              hx-swap="innerHTML">
+        Preview
+      </button>
+
+      <button class="color1 sp-row-commit-btn {{ 'btn-commit committed' if item.committed else 'btn-commit' }}"
+              hx-post="/scratchpad/item/{{ item.id }}/commit?sid={{ sid }}"
+              hx-target="#sp-{{ item.id }}"
+              hx-swap="outerHTML"
+              {% if item.committed %}disabled{% endif %}>
+        {{ 'Committed' if item.committed else 'Commit' }}
+      </button>
+
+      <button class="danger"
+              hx-delete="/scratchpad/item/{{ item.id }}"
+              hx-target="#sp-{{ item.id }}"
+              hx-swap="outerHTML">
+        Remove
+      </button>
+    </div>
 
     {% set cm = item.convert_meta or {} %}
     {% set origin = 'Local' %}
@@ -18,29 +41,10 @@
       {% if orig_ext or conv_ext or strategy %} · Converted: {{ orig_ext or '?' }} → {{ conv_ext or '?' }}{% if strategy %} ({{ strategy }}){% endif %}{% endif %}
     </span>
 
-    <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
-            hx-target="#scratchpad-preview"
-            hx-swap="innerHTML">
-      Preview
-    </button>
 
-    <button class="color1 {{ 'btn-commit committed' if item.committed else 'btn-commit' }}"
-            hx-post="/scratchpad/item/{{ item.id }}/commit?sid={{ sid }}"
-            hx-target="#sp-{{ item.id }}"
-            hx-swap="outerHTML"
-            {% if item.committed %}disabled{% endif %}>
-      {{ 'Committed' if item.committed else 'Commit' }}
-    </button>
-
-    <button class="danger"
-            hx-delete="/scratchpad/item/{{ item.id }}"
-            hx-target="#sp-{{ item.id }}"
-            hx-swap="outerHTML">
-      Remove
-    </button>
   </div>
 
-  <div id="meta-{{ item.id }}" class="sp-meta" style="display:none; margin-top:6px;">
+  <div id="meta-{{ item.id }}" class="sp-meta">
     <form id="sp-meta-form-{{ item.id }}"
           hx-post="/scratchpad/item/{{ item.id }}/meta"
           hx-target="#sp-{{ item.id }}"

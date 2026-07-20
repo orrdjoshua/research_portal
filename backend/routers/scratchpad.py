@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
+from backend.services.templating import render_to_string
+
 from ..db import get_session
 from ..models.document import Document
 
@@ -115,32 +117,6 @@ def _toast_html(lines: List[str]) -> str:
     from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
 
-@router.get("/preview", response_class=HTMLResponse)
-def preview(
-    id: str,
-    request: Request,
-    response: Response,
-    sid: Optional[str] = Query(None),
-    page: int = Query(1),
-    per_chars: int = Query(PAGE_CHARS_DEFAULT),
-    mode: str = Query("auto"),
-) -> HTMLResponse:
-    """
-    Render a paginated preview of a staged Scratch Pad item.
-    Persists 'last preview' per SID so refresh rehydrates the view.
-    """
-    real_sid = get_or_create_sid(request, response) if not sid else sid
-    item = store.get(real_sid, id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found for preview")
-
-    html, page_used, _total = _render_preview_html(
-        item=item, sid=real_sid, page=max(1, int(page)), per_chars=max(500, min(20000, int(per_chars))), mode=mode if mode in {"auto","pdf","chars"} else "auto"
-    )
-    set_last_preview(real_sid, id, page_used, max(500, min(20000, int(per_chars))), mode if mode in {"auto","pdf","chars"} else "auto")
-    resp = HTMLResponse(html, status_code=200)
-    return _with_sid_cookie(resp, real_sid)
-
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
@@ -236,9 +212,7 @@ async def stage_local_files(
         "any_committed": any_committed,
         "toast_lines": lines,
     })
-    # Emit a success trigger so the client can clear file input on success only.
-    hx_payload = {"scratchpad:staged": {"count": rows_added, "success": success_files, "failed": fail_files}}
-    resp = HTMLResponse(html, status_code=200, headers={"HX-Trigger": json.dumps(hx_payload)})
+    resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
 
 
@@ -337,6 +311,37 @@ def update_meta(
     resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
 
+@router.get("/preview", response_class=HTMLResponse)
+def preview(
+    request: Request,
+    response: Response,
+    id: str = Query(..., description="Scratch item id"),
+    page: int = Query(1, ge=1),
+    per_chars: int = Query(4000, ge=500, le=20000),
+    sid: Optional[str] = Query(None, description="Override SID to avoid cookie issues"),
+    mode: str = Query("auto", description="auto|pdf|chars"),
+) -> HTMLResponse:
+    real_sid = sid or get_or_create_sid(request, response)
+    item = store.get(real_sid, id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    preview_html, page_norm, total_pages = _render_preview_html(
+        item=item,
+        sid=real_sid,
+        page=page,
+        per_chars=per_chars,
+        mode=mode,
+    )
+
+    # Record last preview state for refresh restoration
+    set_last_preview(real_sid, item_id=id, page=page_norm, per_chars=per_chars, mode=mode)
+
+    logger.info("scratchpad.preview %s", json.dumps({
+        "sid": real_sid, "item_id": id, "page": page_norm, "total_pages": total_pages, "mode": mode, "per_chars": per_chars
+    }))
+    resp = HTMLResponse(preview_html, status_code=200)
+    return _with_sid_cookie(resp, real_sid)
 
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> Document:
     """
@@ -450,7 +455,7 @@ def commit_all(
 
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
-    to_commit = [it for it in items if not it.committed]
+    to_commit = [it for it in items if not it]
     if not to_commit:
         html = render_to_string("partials/scratchpad/responses/commit_all.html", {
             "sid": sid,
@@ -491,6 +496,72 @@ def commit_all(
         "toast_lines": parts,
     })
     resp = HTMLResponse(html, status_code=200)
+    return _with_sid_cookie(resp, sid)
+
+@router.delete("/clear_committed", response_class=HTMLResponse)
+def clear_committed(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Remove only committed items (memory + disk), return updated list HTML as main body,
+    and OOB updates for preview (if it referenced a now-removed item), actions bar, and a toast.
+    """
+    sid = get_or_create_sid(request, response)
+    # Check whether previewed item will be removed
+    lp = get_last_preview(sid)
+    # Perform removal
+    count = store.clear_committed(sid)
+    logger.info("scratchpad.cleared_committed %s", json.dumps({"sid": sid, "count": count}))
+
+    # Main body: updated list
+    items = store.list_items(sid)
+    cleared_preview = bool(lp and not store.get(sid, lp.item_id))
+
+    html = render_to_string("partials/scratchpad/responses/clear_committed.html", {
+        "sid": sid,
+        "items": items,
+        "any_items": store.any_items(sid),
+        "any_uncommitted": store.any_uncommitted(sid),
+        "any_committed": store.any_committed(sid),
+        "cleared_preview": cleared_preview,
+        "toast_lines": [f"Removed {count} committed item(s)"],
+    })
+
+
+    headers: Dict[str, str] = {}
+    if cleared_preview and lp:
+        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": lp.item_id}})
+
+
+    resp = HTMLResponse(html, status_code=200, headers=headers)
+
+    return _with_sid_cookie(resp, sid)
+
+@router.delete("/clear_all", response_class=HTMLResponse)
+def clear_all(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Clear all scratchpad items for SID (memory + disk), reset preview, and toast.
+    """
+
+    from ..services.templating import render_to_string  # local import
+
+    sid = get_or_create_sid(request, response)
+    count = store.clear_all(sid)
+    logger.info("scratchpad.cleared_all %s", json.dumps({"sid": sid, "count": count}))
+
+    html = render_to_string("partials/scratchpad/responses/clear_all.html", {
+        "sid": sid,
+        "any_items": False,
+        "any_uncommitted": False,
+        "any_committed": False,
+        "toast_lines": [f"Cleared {count} item(s)"],
+    })
+    resp = HTMLResponse(html, status_code=200)
+
     return _with_sid_cookie(resp, sid)
 
 
