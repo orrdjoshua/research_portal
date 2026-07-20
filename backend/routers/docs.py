@@ -182,10 +182,11 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
 @router.get("/preview", response_class=HTMLResponse)
 def preview_document(
     id: str,
-    limit_chars: int = 4000,
+    page: int = 1,
+    per_chars: int = 4000,
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
-    from ..services.templating import render_to_string
+    from ..services.templating import render_to_string  # local import
 
     try:
         doc_id = UUID(id)
@@ -196,14 +197,36 @@ def preview_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    text = (doc.content_md or "")[: max(0, int(limit_chars))]
+    raw = doc.content_md or ""
+    snippet, total_pages = _paginate_md(raw, page=page, page_chars=per_chars)
+
+    if total_pages <= 0:
+        total_pages = 1
+
+    try:
+        per_chars_int = int(per_chars)
+    except Exception:
+        per_chars_int = 4000
+    per_chars_int = max(500, min(20000, per_chars_int))
+
+    # Normalize page in case _paginate_md adjusted it
+    page_norm = max(1, min(int(page or 1), total_pages))
+    prev_page = max(1, page_norm - 1)
+    next_page = min(total_pages, page_norm + 1)
+
     title = doc.title or "Untitled"
     meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
 
     html = render_to_string("partials/docs/preview.html", {
+        "id": str(doc.id),
         "title": title,
         "meta": meta,
-        "snippet": text,
+        "snippet": snippet,
+        "page": page_norm,
+        "total_pages": total_pages,
+        "per_chars": per_chars_int,
+        "prev_page": prev_page,
+        "next_page": next_page,
     })
     return HTMLResponse(html)
 
@@ -257,3 +280,22 @@ def update_document_field(
     )
 
     return HTMLResponse(cell_oob + toast_oob, status_code=200)
+def _paginate_md(md: str, page: int, page_chars: int) -> tuple[str, int]:
+    """
+    Simple character-based pagination helper for DB previews.
+
+    Returns (slice_text, total_pages).
+    """
+    if not md:
+        return "", 1
+    try:
+        page_chars_int = int(page_chars)
+    except Exception:
+        page_chars_int = 4000
+    # Clamp into a reasonable range
+    page_chars_int = max(500, min(20000, page_chars_int))
+    total_pages = max(1, (len(md) + page_chars_int - 1) // page_chars_int)
+    page_norm = max(1, min(int(page or 1), total_pages))
+    start = (page_norm - 1) * page_chars_int
+    end = start + page_chars_int
+    return md[start:end], total_pages
