@@ -1,8 +1,13 @@
-<tr class="db-row"
-    hx-get="/docs/preview?id={{ r.id }}"
-    hx-target="#db-preview"
-    hx-swap="innerHTML"
-    style="cursor:pointer">
+<tr class="db-row" style="cursor:default">
+  <td>
+    <button class="color1"
+            hx-get="/docs/preview?id={{ r.id }}"
+            hx-target="#db-preview"
+            hx-swap="innerHTML">
+      Preview
+    </button>
+  </td>
+
   <td>
     <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
@@ -15,6 +20,7 @@
                on blur put innerText of me into #val-{{ r.id }}-title then send submit to closest <form/> end">{{ r.title or 'Untitled' }}</span>
     </form>
   </td>
+
   <td>
     <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
@@ -27,6 +33,7 @@
                on blur put innerText of me into #val-{{ r.id }}-category then send submit to closest <form/> end">{{ r.category or '' }}</span>
     </form>
   </td>
+
   <td>
     <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
@@ -39,6 +46,7 @@
                on blur put innerText of me into #val-{{ r.id }}-author then send submit to closest <form/> end">{{ r.author or '' }}</span>
     </form>
   </td>
+
   <td>
     <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
@@ -51,11 +59,12 @@
                on blur put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end">{{ r.pub_date or '' }}</span>
     </form>
   </td>
+
+  <td>{{ r.notes or '' }}</td>
+  <td>{{ r.conversion or '' }}</td>
   <td>{{ r.source or '' }}</td>
-  <td>{{ r.norm_name or '' }}</td>
-  <td>{{ r.mime_type or '' }}</td>
+  <td>{{ r.filename or '' }}</td>
   <td>{{ (r.size_bytes or 0) | human_bytes }}</td>
-  <td>{{ r.status or '' }}</td>
   <td>{{ r.created_at or '' }}</td>
   <td>{{ r.updated_at or '' }}</td>
 </tr>
