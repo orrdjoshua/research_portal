@@ -8,9 +8,25 @@
     </span>
 
     <div class="sp-row-actions">
-      <button hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
+      <button class="sp-preview-btn"
+              hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
               hx-target="#scratchpad-preview"
-              hx-swap="innerHTML">
+              hx-swap="innerHTML"
+              _="on click
+                   def cur = #scratchpad-preview.querySelector('.sp-preview')
+                   if cur and cur.dataset.spId == '{{ item.id }}'
+                     halt the event
+                     put '<div class=&quot;note&quot;>Select an item to preview</div>' into #scratchpad-preview
+                     remove .danger from me
+                     put 'Preview' into me
+                   else
+                     for btn in closest #scratch-pad.querySelectorAll('.sp-preview-btn')
+                       remove .danger from btn
+                       put 'Preview' into btn
+                     end
+                     add .danger to me
+                     put 'Close' into me
+                   end">
         Preview
       </button>
 
@@ -40,8 +56,6 @@
       <code>{{ (item.checksum_sha256 or '')[:12] }}…</code>
       {% if orig_ext or conv_ext or strategy %} · Converted: {{ orig_ext or '?' }} → {{ conv_ext or '?' }}{% if strategy %} ({{ strategy }}){% endif %}{% endif %}
     </span>
-
-
   </div>
 
   <div id="meta-{{ item.id }}" class="sp-meta">
