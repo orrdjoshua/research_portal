@@ -12,13 +12,6 @@
 {% endfor %}
 
 {% if docs %}
-  <div id="docs-table" hx-swap-oob="beforeend">
-    {% for d in docs %}
-      {% set doc = d %}
-      {% include 'partials/docs/row.html' %}
-    {% endfor %}
-  </div>
-
   {# OOB: append rows to the DB grid if it is present #}
   <div id="db-grid-body" hx-swap-oob="beforeend">
     {% for d in docs %}
