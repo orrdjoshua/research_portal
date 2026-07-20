@@ -380,6 +380,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
             "original_filename": item.filename,
             "save_filename": save_name,
             "source_url": None,
+            "notes": item.notes,
         },
         "conversion": item.convert_meta or {},
         "checksums": {
