@@ -306,7 +306,6 @@ def update_meta(
         "any_committed": any_committed,
         "toast_lines": ["Metadata saved. Use Commit to persist to database."],
     }
-    from ..services.templating import render_to_string
     html = render_to_string("partials/scratchpad/responses/update_meta.html", ctx)
     resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
@@ -342,32 +341,50 @@ def preview(
     }))
     resp = HTMLResponse(preview_html, status_code=200)
     return _with_sid_cookie(resp, real_sid)
+def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> Optional[Document]:
+    """
+    Create or reuse a Document row with normalized content and metadata in Postgres.
 
-def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> Document:
+    Dedupe rules:
+    - First, dedupe by checksum of normalized MD at document-level.
+    - Then, enforce a duplicate normalized filename guard based on provenance.save_filename.
+      If another Document already uses the same save_filename, return None so callers
+      can surface a clear warning without committing.
     """
-    Create a single Document row with normalized content and metadata in Postgres.
-    Dedupe by checksum of normalized MD at document-level.
-    """
+    from ..services.scratchpad import default_save_filename
+
     md_bytes = item.normalized_md.encode("utf-8", "replace")
     md_sha = compute_sha256(md_bytes)
     size_bytes = len(md_bytes)
     display_title = _safe_default_title(item.filename, item.title) or "Untitled"
 
+    # 1) Dedupe by normalized content checksum
     existing = db.execute(select(Document).where(Document.checksum_sha256 == md_sha)).scalars().first()
     if existing:
         return existing
+
+    # 2) Duplicate normalized filename guard
+    save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
+    existing_by_name = db.execute(
+        select(Document).where(
+            Document.meta_json["provenance"]["save_filename"].astext == save_name  # type: ignore[index]
+        )
+    ).scalars().first()
+    if existing_by_name:
+        # Signal to caller that this item should not be committed yet (duplicate filename)
+        return None
 
     meta_json: Dict[str, Any] = {
         "origin": origin,
         "provenance": {
             "original_filename": item.filename,
-            "save_filename": item.save_filename,
+            "save_filename": save_name,
             "source_url": None,
         },
         "conversion": item.convert_meta or {},
         "checksums": {
-            "normalized_md": md_sha
-        }
+            "normalized_md": md_sha,
+        },
     }
 
     doc = Document(
@@ -399,6 +416,7 @@ def commit_item(
     sid: Optional[str] = Query(None),
 ) -> HTMLResponse:
     from ..services.templating import render_to_string
+    from ..services.scratchpad import default_save_filename
 
     real_sid = sid or get_or_create_sid(request, response)
     item = store.get(real_sid, item_id)
@@ -411,18 +429,28 @@ def commit_item(
     headers: Dict[str, str] = {}
 
     doc = _commit_scratch_item_to_db(db, item, origin="local", source_note="Committed from Scratch Pad")
-    store.mark_committed(real_sid, item_id)
-    if clear_last_preview_if(real_sid, item_id):
-        preview_cleared = True
-        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+    toast_lines: List[str] = []
 
-    # Re-fetch latest row state
-    item = store.get(real_sid, item_id) or item
-
+    # Compute default name for display / fallback
     try:
         default_name = (item.title or Path(item.filename).stem or "document") + ".md"
     except Exception:
         default_name = "document.md"
+
+    if doc is None:
+        # Duplicate filename; keep item uncommitted and surface a clear toast
+        save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
+        toast_lines.append(f"Duplicate filename: {escape(save_name)}. Please rename before committing.")
+    else:
+        # Successful commit (either new or reused by checksum)
+        store.mark_committed(real_sid, item_id)
+        if clear_last_preview_if(real_sid, item_id):
+            preview_cleared = True
+            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+
+        # Re-fetch latest row state
+        item = store.get(real_sid, item_id) or item
+        toast_lines.append(f"Committed: {escape(item.title or item.filename)}")
 
     html = render_to_string("partials/scratchpad/responses/commit_item.html", {
         "sid": real_sid,
@@ -433,12 +461,11 @@ def commit_item(
         "category": item.category or "",
         "notes": item.notes or "",
         "file_name_display": item.save_filename or default_name,
-
         "doc": doc,
         "any_items": any_items,
         "any_uncommitted": store.any_uncommitted(real_sid),
         "any_committed": store.any_committed(real_sid),
-        "toast_lines": [f"Committed: {escape(item.title or item.filename)}"],
+        "toast_lines": toast_lines,
         "preview_cleared": preview_cleared,
     })
     resp = HTMLResponse(html, status_code=200, headers=headers)
@@ -452,10 +479,12 @@ def commit_all(
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
     from ..services.templating import render_to_string
+    from ..services.scratchpad import default_save_filename
 
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
-    to_commit = [it for it in items if not it]
+    # Commit only items that are not yet marked as committed
+    to_commit = [it for it in items if not it.committed]
     if not to_commit:
         html = render_to_string("partials/scratchpad/responses/commit_all.html", {
             "sid": sid,
@@ -474,16 +503,29 @@ def commit_all(
     docs_rows: List[Document] = []
     preview_cleared = False
     lp = get_last_preview(sid)
+    skipped_names: List[str] = []
 
     for it in to_commit:
         doc = _commit_scratch_item_to_db(db, it, origin="local", source_note="Committed (batch) from Scratch Pad")
+        if doc is None:
+            # Duplicate filename; skip commit and remember the conflicting name
+            name = it.save_filename or default_save_filename(it.filename or "upload", it.title)
+            skipped_names.append(name)
+            continue
+
         store.mark_committed(sid, it.id)
         docs_rows.append(doc)
         updated_rows.append(store.get(sid, it.id) or it)
         if lp and lp.item_id == it.id:
             preview_cleared = True
 
-    parts = [f"Committed {len(docs_rows)} item(s)"]
+    parts: List[str] = []
+    if docs_rows:
+        parts.append(f"Committed {len(docs_rows)} item(s)")
+    if skipped_names:
+        parts.append(f"Skipped {len(skipped_names)} duplicate filename(s): " + ", ".join(skipped_names))
+    if not parts:
+        parts = ["No changes"]
 
     html = render_to_string("partials/scratchpad/responses/commit_all.html", {
         "sid": sid,
