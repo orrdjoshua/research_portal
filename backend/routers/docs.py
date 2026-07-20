@@ -42,6 +42,62 @@ def list_recent(db: Session = Depends(get_session), limit: int = 20) -> HTMLResp
     return HTMLResponse(f'<div id="docs-table">{items}</div>')
 
 
+def _fmt_date(dt) -> str:
+    """
+    Format a datetime as MM-DD-YY for display in the DB grid.
+    Returns empty string if dt is falsy or not a datetime-like object.
+    """
+    if not dt:
+        return ""
+    try:
+        return dt.strftime("%m-%d-%y")
+    except Exception:
+        return ""
+
+
+def _conversion_summary(meta: Dict[str, Any] | None) -> str:
+    """
+    Build a short human-readable conversion summary from Document.meta_json.
+    Example: 'pdf (pdfplumber, 3 pages)' or 'html (markdownify)'.
+    """
+    meta = meta or {}
+    conv = meta.get("conversion") or {}
+    source = (conv.get("source") or "").strip()
+    strategy = (conv.get("strategy") or "").strip()
+    page_count = conv.get("page_count")
+    original_ext = (conv.get("original_ext") or "").strip()
+    converted_ext = (conv.get("converted_ext") or "").strip()
+
+    parts: list[str] = []
+    if source:
+        parts.append(source)
+    if strategy:
+        parts.append(f"({strategy}" + (f", {page_count} pages)" if isinstance(page_count, int) else ")"))
+    elif isinstance(page_count, int):
+        parts.append(f"({page_count} pages)")
+
+    # If we have ext info but no source/strategy, fall back to 'ext -> ext'
+    if not parts and (original_ext or converted_ext):
+        if original_ext and converted_ext:
+            parts.append(f"{original_ext} \u2192 {converted_ext}")
+        elif original_ext:
+            parts.append(original_ext)
+        elif converted_ext:
+            parts.append(converted_ext)
+
+    return " ".join(parts)
+
+
+def _notes_from_meta(meta: Dict[str, Any] | None) -> str:
+    """
+    Extract notes from meta_json.provenance.notes if present.
+    """
+    meta = meta or {}
+    prov = meta.get("provenance") or {}
+    notes = prov.get("notes")
+    return notes or ""
+
+
 @router.get("/grid", response_class=HTMLResponse)
 def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
     from ..services.templating import render_to_string  # local import
@@ -52,19 +108,23 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
 
     rows_data = []
     for d in rows:
+        meta = getattr(d, "meta_json", None) or {}
+        prov = meta.get("provenance") or {}
+        save_name = prov.get("save_filename") or ""
+
         rows_data.append({
             "id": str(d.id),
             "title": d.title or "Untitled",
             "category": getattr(d, "category", "") or "",
             "author": getattr(d, "author", "") or "",
             "pub_date": getattr(d, "pub_date", "") or "",
+            "notes": _notes_from_meta(meta),
+            "conversion": _conversion_summary(meta),
             "source": (d.source_type or ""),
-            "norm_name": "",  # legacy column retained in template; empty under unified model
-            "mime_type": d.mime_type or "",
+            "filename": save_name,
             "size_bytes": int(d.size_bytes or 0),
-            "status": d.status or "",
-            "created_at": getattr(d, "created_at", None).isoformat() if getattr(d, "created_at", None) else "",
-            "updated_at": getattr(d, "updated_at", None).isoformat() if getattr(d, "updated_at", None) else "",
+            "created_at": _fmt_date(getattr(d, "created_at", None)),
+            "updated_at": _fmt_date(getattr(d, "updated_at", None)),
         })
 
     html = render_to_string("partials/docs/grid.html", {"rows": rows_data})
@@ -77,6 +137,11 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
 
     items = []
     for d in rows:
+        meta = getattr(d, "meta_json", None) or {}
+        prov = meta.get("provenance") or {}
+        conv = meta.get("conversion") or {}
+        notes = prov.get("notes")
+
         items.append({
             "id": str(d.id),
             "title": d.title,
@@ -92,7 +157,15 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
             "category": getattr(d, "category", None),
             "pub_date": getattr(d, "pub_date", None),
             "content_present": bool(getattr(d, "content_md", None)),
-            "meta_json": getattr(d, "meta_json", None),
+            "meta_json": meta,
+            "notes": notes,
+            "conversion": {
+                "source": conv.get("source"),
+                "strategy": conv.get("strategy"),
+                "page_count": conv.get("page_count"),
+                "original_ext": conv.get("original_ext"),
+                "converted_ext": conv.get("converted_ext"),
+            },
         })
 
     return {
