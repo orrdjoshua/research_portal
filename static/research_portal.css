@@ -352,6 +352,23 @@ div.field-row {
     overflow: auto;
 }
 
+th {
+    padding: .25em;
+}
+
+.db-row > td {
+    border-width: 0 1px 0 1px;
+    border-style: dashed;
+    border-color: rgb(137, 137, 137);
+    padding: .25em;
+}
+
+tr.db-row {
+    border-width: 1px 0 1px 0;
+    border-style: solid;
+    border-color: black;
+}
+
 #db-preview {
     display: inline-flex;
     background-color: rgb(255, 253, 246);
