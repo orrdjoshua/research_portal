@@ -1,10 +1,6 @@
 {% include 'partials/scratchpad/row.html' %}
 
 {% if doc %}
-  <div id="docs-table" hx-swap-oob="beforeend">
-    {% include 'partials/docs/row.html' %}
-  </div>
-
   {# OOB: append a row to the DB grid if it is present #}
   <div id="db-grid-body" hx-swap-oob="beforeend">
     {% set r = {
