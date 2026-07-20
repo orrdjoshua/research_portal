@@ -105,11 +105,14 @@ section {
     flex: 0 0 auto;
     min-width: 0;
     overflow: auto;
+    overflow-x: auto;
+    overflow-y: visible;
     scrollbar-width: none;
     border-width: 0 0 1px 0;
     border-color: black;
     border-style: solid;
     background-color: rgb(240, 240, 240);
+    z-index: 2;
 }
 
 .break-flex {
@@ -344,6 +347,17 @@ div.field-row {
     width: 100%;
 }
 
+}
+
+.sp-preview > .content {
+    flex: 0 0 auto;
+    text-wrap: wrap;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-all;
+    width: 100%;
+}
+
 /* DATABASE */
 
 #db-grid {
@@ -354,11 +368,11 @@ div.field-row {
 .uiLayoutMenu {
     position: relative;
     display: flex;
-    flex-direction: row;
     gap: 0;
     margin: 0;
     padding: 0;
     list-style: none;
+    z-index: 3;
 }
 .uiLayoutMenu > div {
     display: none;
@@ -371,6 +385,41 @@ div.field-row {
 .uiLayoutMenu > div > button {
     font-size: .85em;
     font-weight: bold;
+    display: none;
+    margin-top: -.75em;
+    position: absolute;
+    padding: .25em .25em .25em 0;
+    flex-flow: column;
+    width: 100%;
+    z-index: 4;
+}
+
+.uiLayoutMenu > .singleUiLayoutMenu {
+    display: none;
+    top: .75em;
+    position: absolute;
+    padding: .25em .25em .25em 0;
+    flex-flow: row;
+    width: 100%;
+    z-index: 4;
+}
+
+.uiLayoutMenu > div > div {
+    display: flex;
+    flex-direction: row;
+    gap: 0;
+    width: 100%;
+    z-index: 5;
+}
+
+.uiLayoutMenuHeaders {
+    padding: 0;
+    margin: 0;
+    font-size: .75em;
+    font-weight: bold;
+    background-color: rgb(238, 219, 185);
+    border: 1px solid gray;
+    min-width: 4em;
 }
 
 .uiLayoutMenuControl {
