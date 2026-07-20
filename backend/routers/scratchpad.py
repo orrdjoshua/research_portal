@@ -443,8 +443,6 @@ def commit_item(
     })
     resp = HTMLResponse(html, status_code=200, headers=headers)
     return _with_sid_cookie(resp, real_sid)
-
-
 @router.post("/commit_all", response_class=HTMLResponse)
 def commit_all(
     request: Request,
@@ -455,7 +453,8 @@ def commit_all(
 
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
-    to_commit = [it for it in items if not it]
+    # Commit only items that are not yet marked as committed
+    to_commit = [it for it in items if not it.committed]
     if not to_commit:
         html = render_to_string("partials/scratchpad/responses/commit_all.html", {
             "sid": sid,
