@@ -345,9 +345,7 @@
                         </div>    
                     </menu>
                     <h2>Scratch Pad</h2>
-                </div>
-                <div class="articleContentWrap">
-                    <!-- Scratch Pad actions bar (server keeps this fresh via OOB) -->
+                    <!-- Scratch Pad actions bar (server keeps this fresh via OOB), there is a second div that gets added to this sp-actions div -->
                     <div id="sp-actions" class="sp-actions">
                         <button id="sp-commit-all-btn"
                                 class="color1 disabled"
@@ -374,7 +372,8 @@
                             Clear
                         </button>
                     </div>
-
+                </div>
+                <div class="articleContentWrap">
                     <div id="scratchpad-list"
                         hx-get="/scratchpad/list"
                         hx-trigger="load"

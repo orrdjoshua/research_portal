@@ -29,7 +29,7 @@ body {
     border-style: solid;
     border-color:#aaa;
     display: inline-flex;
-    gap: 2em;
+    gap: 1em;
     flex-flow: row wrap;
     align-items: center;
     justify-content: center;
@@ -98,6 +98,8 @@ section {
     position: relative;
     display: inline-flex;
     flex-flow: row wrap;
+    justify-content: center;
+    align-items: center;    
     padding: .5em .5em;
     gap: .5em;
     flex: 0 0 auto;
@@ -253,12 +255,30 @@ div.sp-row-item-wrapper > span > button {
 div.sp-row-item-wrapper {
     overflow: auto;
     display: flex;
-    flex-flow: row;
+    gap: .5em;
+    align-items: center;
+    flex-flow: row wrap;
     scrollbar-width: none;
+    border-width: 0 0 1px 0;
+    border-style: solid;
+    border-color: gray;
+    margin: .5em 0 0 0;
 }
 
 div.sp-row-item-wrapper > span {
     flex: 0 0 auto;
+}
+
+div.sp-row-item-wrapper > span > code {
+    display: none;
+}
+
+.sp-row-title {
+    min-width: 20em;
+}
+
+.sp-row-commit-btn {
+    min-width: 7em;
 }
 
 div.sp-meta.open > form {
@@ -341,14 +361,21 @@ div.field-row {
     list-style: none;
 }
 .uiLayoutMenu > div {
-    position: absolute;
     display: none;
+    position: absolute;
+    padding: .25em .25em .25em 0;
     flex-direction: row;
     z-index: 2;
 }
 
+.uiLayoutMenu > div > button {
+    font-size: .85em;
+    font-weight: bold;
+}
+
 .uiLayoutMenuControl {
-    font-size: 1.5em;
+    box-sizing: border-box;
+    font-size: 1.55em;
     padding: 0;
     margin: 0;
     background-color: transparent;

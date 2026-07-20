@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
+from backend.services.templating import render_to_string
+
 from ..db import get_session
 from ..models.document import Document
 
@@ -453,7 +455,7 @@ def commit_all(
 
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
-    to_commit = [it for it in items if not it.committed]
+    to_commit = [it for it in items if not it]
     if not to_commit:
         html = render_to_string("partials/scratchpad/responses/commit_all.html", {
             "sid": sid,
@@ -494,6 +496,72 @@ def commit_all(
         "toast_lines": parts,
     })
     resp = HTMLResponse(html, status_code=200)
+    return _with_sid_cookie(resp, sid)
+
+@router.delete("/clear_committed", response_class=HTMLResponse)
+def clear_committed(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Remove only committed items (memory + disk), return updated list HTML as main body,
+    and OOB updates for preview (if it referenced a now-removed item), actions bar, and a toast.
+    """
+    sid = get_or_create_sid(request, response)
+    # Check whether previewed item will be removed
+    lp = get_last_preview(sid)
+    # Perform removal
+    count = store.clear_committed(sid)
+    logger.info("scratchpad.cleared_committed %s", json.dumps({"sid": sid, "count": count}))
+
+    # Main body: updated list
+    items = store.list_items(sid)
+    cleared_preview = bool(lp and not store.get(sid, lp.item_id))
+
+    html = render_to_string("partials/scratchpad/responses/clear_committed.html", {
+        "sid": sid,
+        "items": items,
+        "any_items": store.any_items(sid),
+        "any_uncommitted": store.any_uncommitted(sid),
+        "any_committed": store.any_committed(sid),
+        "cleared_preview": cleared_preview,
+        "toast_lines": [f"Removed {count} committed item(s)"],
+    })
+
+
+    headers: Dict[str, str] = {}
+    if cleared_preview and lp:
+        headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": lp.item_id}})
+
+
+    resp = HTMLResponse(html, status_code=200, headers=headers)
+
+    return _with_sid_cookie(resp, sid)
+
+@router.delete("/clear_all", response_class=HTMLResponse)
+def clear_all(
+    request: Request,
+    response: Response,
+) -> HTMLResponse:
+    """
+    Clear all scratchpad items for SID (memory + disk), reset preview, and toast.
+    """
+
+    from ..services.templating import render_to_string  # local import
+
+    sid = get_or_create_sid(request, response)
+    count = store.clear_all(sid)
+    logger.info("scratchpad.cleared_all %s", json.dumps({"sid": sid, "count": count}))
+
+    html = render_to_string("partials/scratchpad/responses/clear_all.html", {
+        "sid": sid,
+        "any_items": False,
+        "any_uncommitted": False,
+        "any_committed": False,
+        "toast_lines": [f"Cleared {count} item(s)"],
+    })
+    resp = HTMLResponse(html, status_code=200)
+
     return _with_sid_cookie(resp, sid)
 
 
