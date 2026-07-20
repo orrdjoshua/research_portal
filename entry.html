@@ -267,6 +267,12 @@
                                   put '<li>' + f.name + '</li>' at the end of the first .chosen-files-list
                                 end
                               end" />
+                  <button type="button" class="color1"
+                          _="on click
+                               set the value of the first <input[type=file]/> in closest <form/> to ''
+                               put '' into #chosen-files">
+                    Clear selection
+                  </button>
                   <!-- Chosen files list (rendered by hyperscript on change) -->
                   <div id="chosen-files" class="note"></div>
 
@@ -961,7 +967,15 @@
                      hx-ext="sse"
                      hx-sse:connect="/dev/logs/stream"
                      hx-trigger="revealed"
-                     hx-swap="beforeend">
+                     hx-swap="beforeend"
+                     _="on htmx:after:sse:message
+                           set cnt to me.querySelectorAll('.log').length
+                           if cnt > 100
+                             set excess to cnt - 100
+                             repeat excess times
+                               remove the first .log in me
+                             end
+                           end">
                     <div class="note">
                         Tailing logs…
                     </div>
