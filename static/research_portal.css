@@ -104,7 +104,6 @@ section {
     gap: .5em;
     flex: 0 0 auto;
     min-width: 0;
-    overflow: auto;
     overflow-x: auto;
     overflow-y: visible;
     scrollbar-width: none;
@@ -347,17 +346,6 @@ div.field-row {
     width: 100%;
 }
 
-}
-
-.sp-preview > .content {
-    flex: 0 0 auto;
-    text-wrap: wrap;
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-    word-break: break-all;
-    width: 100%;
-}
-
 /* DATABASE */
 
 #db-grid {
@@ -375,16 +363,6 @@ div.field-row {
     z-index: 3;
 }
 .uiLayoutMenu > div {
-    display: none;
-    position: absolute;
-    padding: .25em .25em .25em 0;
-    flex-direction: row;
-    z-index: 2;
-}
-
-.uiLayoutMenu > div > button {
-    font-size: .85em;
-    font-weight: bold;
     display: none;
     margin-top: -.75em;
     position: absolute;
