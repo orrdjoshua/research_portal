@@ -8,8 +8,8 @@
     </button>
   </td>
 
-  <td>
-    <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
+  <td class="cell-edit">
+    <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="title"/>
@@ -21,8 +21,8 @@
     </form>
   </td>
 
-  <td>
-    <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
+  <td class="cell-edit">
+    <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="category"/>
@@ -34,8 +34,8 @@
     </form>
   </td>
 
-  <td>
-    <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
+  <td class="cell-edit">
+    <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="author"/>
@@ -47,8 +47,8 @@
     </form>
   </td>
 
-  <td>
-    <form class="cell-edit" hx-post="/docs/update" hx-swap="none"
+  <td class="cell-edit">
+    <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="pub_date"/>
@@ -60,7 +60,19 @@
     </form>
   </td>
 
-  <td>{{ r.notes or '' }}</td>
+  <td class="cell-edit">
+    <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
+          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+      <input type="hidden" name="id" value="{{ r.id }}"/>
+      <input type="hidden" name="field" value="notes"/>
+      <input type="hidden" name="value" id="val-{{ r.id }}-notes" value="{{ r.notes or '' }}"/>
+      <span id="doc-{{ r.id }}-notes" class="editable" contenteditable="true"
+            _="on click halt the event
+               on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end
+               on blur put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end">{{ r.notes or '' }}</span>
+    </form>
+  </td>
+
   <td>{{ r.conversion or '' }}</td>
   <td>{{ r.source or '' }}</td>
   <td>{{ r.filename or '' }}</td>

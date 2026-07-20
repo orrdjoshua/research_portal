@@ -217,12 +217,12 @@ def update_document_field(
 ) -> HTMLResponse:
     """
     Inline cell edit: updates a single Document field.
-    Allowed fields: title, author, category, pub_date.
+    Allowed fields: title, author, category, pub_date, notes.
     Returns:
       - OOB cell content update for #doc-{id}-{field}
       - OOB toast message
     """
-    allowed = {"title", "author", "category", "pub_date"}
+    allowed = {"title", "author", "category", "pub_date", "notes"}
     if field not in allowed:
         raise HTTPException(status_code=400, detail="Field not editable")
 
