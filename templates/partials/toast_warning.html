@@ -1,0 +1,13 @@
+<div class="toast-modal-overlay" id="toast-modal-overlay"
+     _="on keydown if event.key == 'Escape' then remove me end
+        on click if event.target is me then remove me end">
+  <div class="toast-modal" role="alertdialog" aria-live="assertive" aria-modal="true">
+    <div class="title">Warning</div>
+    {% for line in lines %}
+      <div class="line">{{ line }}</div>
+    {% endfor %}
+    <div class="actions" style="margin-top: 10px; text-align: right;">
+      <button class="close" _="on click remove the closest #toast-modal-overlay">Close</button>
+    </div>
+  </div>
+</div>
