@@ -11,35 +11,7 @@
   </div>
 {% endfor %}
 
-{% if docs %}
-  {# OOB: append rows to the DB grid if it is present #}
-  <div id="db-grid-body" hx-swap-oob="beforeend">
-    {% for d in docs %}
-      {% set _pages = (d.meta_json.get('pages') if d.meta_json else None) %}
-      {% set _has_pages = (_pages and (_pages.get('count') or 0) > 0) %}
-      {% set _prov = (d.meta_json.get('provenance') if d.meta_json else None) %}
-      {% set _notes = (_prov.get('notes') if _prov else '') %}
-      {% set r = {
-        "id": d.id|string,
-        "title": d.title or "Untitled",
-        "category": d.category or "",
-        "author": d.author or "",
-        "pub_date": d.pub_date or "",
-        "source": d.source_type or "",
-        "filename": (_prov.get('save_filename') if _prov else ""),
-        "norm_name": "",
-        "mime_type": d.mime_type or "",
-        "size_bytes": d.size_bytes or 0,
-        "status": d.status or "",
-        "created_at": d.created_at.isoformat() if d.created_at else "",
-        "updated_at": d.updated_at.isoformat() if d.updated_at else "",
-        "notes": _notes,
-        "has_pages": _has_pages
-      } %}
-      {% include 'partials/docs/grid_row.html' %}
-    {% endfor %}
-  </div>
-{% endif %}
+{{ db_grid_rows_oob | safe }}
 
 <div id="sp-actions" hx-swap-oob="outerHTML">
   {% include 'partials/scratchpad/actions.html' %}
