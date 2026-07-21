@@ -14,17 +14,20 @@
               hx-swap="innerHTML"
               _="on click
                   if my.textContent contains 'Close' then
+                     halt the event
                      put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
-                     remove .danger from me
-                     put 'Preview' into me
+                     for btn in .sp-preview-btn
+                       remove .danger from btn
+                       put 'Preview' into btn
+                     end
                   else
-                    set cur to #scratchpad-preview.querySelector('.sp-preview')
-                    for btn in .sp-preview-btn
-                    remove .danger from btn
-                    put 'Preview' into btn
-                    add .danger to me
-                    put 'Close' into me
-                   end">
+                     for btn in .sp-preview-btn
+                       remove .danger from btn
+                       put 'Preview' into btn
+                     end
+                     add .danger to me
+                     put 'Close' into me
+                  end">
         Preview
       </button>
 
