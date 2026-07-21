@@ -570,3 +570,45 @@ tr.db-row {
     90%  { opacity: 0.3; }
     100% { opacity: 0; }
 }
+
+/* ===== Centered Warning Toast (Modal) ===== */
+#toast-modal-root {
+    position: relative; /* container for OOB injection */
+    z-index: 10000;
+}
+
+.toast-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.toast-modal {
+    background: #b00020; /* deep red */
+    color: #fff;
+    width: min(90vw, 640px);
+    max-width: 640px;
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    padding: 16px 18px;
+    border: 2px solid #7f0017;
+}
+
+.toast-modal .title {
+    font-weight: 700;
+    margin-bottom: 8px;
+    font-size: 1.1rem;
+}
+
+.toast-modal .close {
+    background: #fff;
+    color: #b00020;
+    border: 0;
+    padding: 6px 10px;
+    cursor: pointer;
+    border-radius: 4px;
+}
