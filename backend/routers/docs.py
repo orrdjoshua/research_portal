@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import json
+import logging
 from html import escape as _escape
 from pathlib import Path
 from typing import Any, Dict
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from uuid import UUID
 
 from ..db import get_session
 from ..models.document import Document
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
+logger = logging.getLogger("docs")
 
 router = APIRouter(prefix="/docs")
 
@@ -96,45 +99,6 @@ def _notes_from_meta(meta: Dict[str, Any] | None) -> str:
     prov = meta.get("provenance") or {}
     notes = prov.get("notes")
     return notes or ""
-
-
-def _split_heading_pages(md: str) -> list[str] | None:
-    """
-    Split markdown text into pages using '## Page N' headings (as produced by PDF converters).
-    Returns a list of page strings, or None if no headings are detected.
-    """
-    if not md:
-        return None
-    lines = md.splitlines(keepends=True)
-    pages: list[list[str]] = []
-    current: list[str] = []
-    for ln in lines:
-        if ln.startswith("## Page "):
-            if current:
-                pages.append(current)
-            current = [ln]
-        else:
-            current.append(ln)
-    if current:
-        pages.append(current)
-    if len(pages) <= 1:
-        return None
-    return ["".join(p).strip() for p in pages]
-
-
-def _paginate_chars(md: str, page: int, per_chars: int) -> tuple[str, int, int]:
-    """
-    Character-window pagination as a fallback when page headings are not present.
-    Returns (content, page_norm, total_pages).
-    """
-    total_len = len(md)
-    if per_chars <= 0:
-        per_chars = 4000
-    total_pages = max(1, (total_len + per_chars - 1) // per_chars)
-    page_norm = max(1, min(page, total_pages))
-    start = (page_norm - 1) * per_chars
-    end = min(total_len, start + per_chars)
-    return md[start:end], page_norm, total_pages
 
 
 @router.get("/grid", response_class=HTMLResponse)
@@ -221,18 +185,11 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
 @router.get("/preview", response_class=HTMLResponse)
 def preview_document(
     id: str,
-    mode: str = "auto",       # auto | page | chars
-    page: int = 1,
-    per_chars: int = 4000,
+    mode: str = "chars",           # "page" | "chars"
+    page: int = 1,                 # used when mode="page"
+    per_chars: int = 4000,         # used when mode="chars"
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
-    """
-    DB preview: show one page at a time.
-
-    - mode=auto: use '## Page N' headings if present, else chars fallback.
-    - mode=page: require headings; if missing, fallback to chars.
-    - mode=chars: always do character-window pagination.
-    """
     from ..services.templating import render_to_string
 
     try:
@@ -244,41 +201,61 @@ def preview_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    full = doc.content_md or ""
-    use_chars = False
-    pages = None
-
-    if mode in ("auto", "page"):
-        pages = _split_heading_pages(full)
-        if not pages:
-            use_chars = True
-    if mode == "chars":
-        use_chars = True
-
-    if not use_chars and pages:
-        total_pages = max(1, len(pages))
-        page_norm = max(1, min(page, total_pages))
-        content = pages[page_norm - 1]
-    else:
-        content, page_norm, total_pages = _paginate_chars(full, page=page, per_chars=per_chars)
-
-    prev_page = max(1, page_norm - 1)
-    next_page = min(total_pages, page_norm + 1)
-    disabled_prev = page_norm <= 1
-    disabled_next = page_norm >= total_pages
-
     title = doc.title or "Untitled"
-    meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+    meta_str = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+
+    text = doc.content_md or ""
+
+    # Defaults for nav to satisfy StrictUndefined
+    total_pages = 0
+    page_norm = 1
+    prev_page = 1
+    next_page = 1
+    disabled_prev = True
+    disabled_next = True
+    mode_used = mode if mode in {"page", "chars"} else "chars"
+    snippet = ""
+
+    if mode_used == "page":
+        pages = (getattr(doc, "meta_json", None) or {}).get("pages") or {}
+        ranges = pages.get("ranges") or []
+        total_pages = int(pages.get("count") or len(ranges) or 0)
+
+        if total_pages >= 1 and ranges:
+            page_norm = max(1, min(int(page), total_pages))
+            rng = ranges[page_norm - 1]
+            try:
+                start = int(rng.get("start", 0))
+                end = int(rng.get("end", 0))
+            except Exception:
+                start, end = 0, min(len(text), per_chars)
+            snippet = text[start:end]
+            prev_page = max(1, page_norm - 1)
+            next_page = min(total_pages, page_norm + 1)
+            disabled_prev = page_norm <= 1
+            disabled_next = page_norm >= total_pages
+
+            logger.info("preview.page.load %s", json.dumps({
+                "id": str(doc.id),
+                "page": page_norm,
+                "total": total_pages,
+                "mode": "page"
+            }))
+        else:
+            # Fallback to chars mode if pages index is missing
+            mode_used = "chars"
+            snippet = text[: max(0, int(per_chars))]
+    else:
+        snippet = text[: max(0, int(per_chars))]
 
     html = render_to_string("partials/docs/preview.html", {
-        "doc_id": str(doc.id),
+        "id": str(doc.id),
         "title": title,
-        "meta": meta,
-        "content": content,
-        "mode": mode,
+        "meta": meta_str,
+        "snippet": snippet,
+        "mode": mode_used,
         "page": page_norm,
         "total_pages": total_pages,
-        "per_chars": per_chars,
         "prev_page": prev_page,
         "next_page": next_page,
         "disabled_prev": disabled_prev,
@@ -296,12 +273,12 @@ def update_document_field(
 ) -> HTMLResponse:
     """
     Inline cell edit: updates a single Document field.
-    Allowed fields: title, author, category, pub_date.
+    Allowed fields: title, author, category, pub_date, notes.
     Returns:
       - OOB cell content update for #doc-{id}-{field}
       - OOB toast message
     """
-    allowed = {"title", "author", "category", "pub_date"}
+    allowed = {"title", "author", "category", "pub_date", "notes"}
     if field not in allowed:
         raise HTTPException(status_code=400, detail="Field not editable")
 
