@@ -311,7 +311,16 @@ def update_document_field(
 
     # Normalize value (trim)
     new_val = (value or "").strip()
-    setattr(doc, field, new_val)
+    if field == "notes":
+        # Persist notes into meta_json.provenance.notes
+        meta = getattr(doc, "meta_json", None) or {}
+        prov = meta.get("provenance") or {}
+        prov["notes"] = new_val
+        meta["provenance"] = prov
+        doc.meta_json = meta
+    else:
+        # Direct column update for the rest
+        setattr(doc, field, new_val)
     db.commit()
     db.refresh(doc)
 
