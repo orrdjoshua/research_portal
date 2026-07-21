@@ -356,6 +356,14 @@ th {
     padding: .25em;
 }
 
+th > button {
+    padding: .25em;
+    font-weight: bold;
+    border: 0;
+    font-family: system-ui, Arial, sans-serif;
+    font-size: 1em;
+}
+
 .db-row > td {
     border-width: 0 1px 0 1px;
     border-style: dashed;
