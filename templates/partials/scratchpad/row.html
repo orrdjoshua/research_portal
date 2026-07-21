@@ -13,19 +13,17 @@
               hx-target="#scratchpad-preview"
               hx-swap="innerHTML"
               _="on click
-                   set cur to #scratchpad-preview.querySelector('.sp-preview')
-                   if cur and cur.dataset.spId == '{{ item.id }}'
-                     halt the event
+                  if my.textContent contains 'Close' then
                      put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
                      remove .danger from me
                      put 'Preview' into me
-                   else
-                     for btn in .sp-preview-btn
-                       remove .danger from btn
-                       put 'Preview' into btn
-                     end
-                     add .danger to me
-                     put 'Close' into me
+                  else
+                    set cur to #scratchpad-preview.querySelector('.sp-preview')
+                    for btn in .sp-preview-btn
+                    remove .danger from btn
+                    put 'Preview' into btn
+                    add .danger to me
+                    put 'Close' into me
                    end">
         Preview
       </button>

@@ -117,24 +117,6 @@ def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
 def _toast_html(lines: List[str]) -> str:
     from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
-def _render_db_grid_rows_oob(docs: List[Document]) -> str:
-    """
-    Return an out-of-band swap wrapper that appends one or more <tr> rows
-    into the live DB grid tbody (#db-grid-body) anywhere on the page.
-
-    We deliberately use a harmless <div id="db-grid-body" hx-swap-oob="beforeend">
-    wrapper so htmx can locate the live element by id and append our inner
-    <tr> nodes into it. Avoid returning a <tbody> wrapper here, because some
-    browsers parse a stray <tbody> outside of a <table> poorly, which can
-    prevent htmx from detecting hx-swap-oob.
-    """
-    if not docs:
-        return ""
-    rows_html = "".join(
-        render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
-        for doc in docs
-    )
-    return f'<div id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</div>'
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
@@ -431,6 +413,24 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     db.refresh(doc)
     return doc
 
+def _render_db_grid_rows_oob(docs: List[Document]) -> str:
+    """
+    Return an out-of-band swap wrapper that appends one or more <tr> rows
+    into the live DB grid tbody (#db-grid-body) anywhere on the page.
+
+    We deliberately use a harmless <div id="db-grid-body" hx-swap-oob="beforeend">
+    wrapper so htmx can locate the live element by id and append our inner
+    <tr> nodes into it. Avoid returning a <tbody> wrapper here, because some
+    browsers parse a stray <tbody> outside of a <table> poorly, which can
+    prevent htmx from detecting hx-swap-oob.
+    """
+    if not docs:
+        return ""
+    rows_html = "".join(
+        render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
+        for doc in docs
+    )
+    return f'<table><thead><thead/><tbody id="db-grid-body" hx-swap-oob="beforeend">{rows_html}<tbody/><table/>'
 
 @router.post("/item/{item_id}/commit", response_class=HTMLResponse)
 def commit_item(
