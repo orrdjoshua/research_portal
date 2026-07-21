@@ -325,10 +325,6 @@ def update_document_field(
             + "</div>"
         )
         return HTMLResponse(toast_oob, status_code=400)
-        prov = meta.get("provenance") or {}
-        prov["notes"] = new_val
-        meta["provenance"] = prov
-        doc.meta_json = meta
     else:
         # Direct column update for the rest
         setattr(doc, field, new_val)

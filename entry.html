@@ -372,7 +372,7 @@
             </article>
 
             <article id="scratch-pad"
-                     hx-on:scratchpad:clearPreview="set cur to #scratchpad-preview.querySelector('.sp-preview'); if cur and event.detail and cur.dataset.spId == event.detail.item_id then put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview end">
+                     hx-on:scratchpad:clearPreview="put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview then for .btn in .sp-preview-btn put 'Preview' into .btn end">
                 <div class="articleHeaderWrap">
                     <menu class="uiLayoutMenu">
                         <button class="uiLayoutMenuControl"
