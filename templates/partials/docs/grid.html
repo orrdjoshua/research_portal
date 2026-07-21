@@ -5,8 +5,22 @@
     <thead>
       <tr>
         <th>Preview</th>
-        <th>Title</th>
-        <th>Category</th>
+        <th>
+          <button class="color3"
+                  hx-get="/docs/grid?sort_by=title&sort_dir={% if sort and sort.by == 'title' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
+                  hx-target="#db-grid"
+                  hx-swap="innerHTML">
+            Title{% if sort and sort.by == 'title' %} {% if sort.dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+          </button>
+        </th>
+        <th>
+          <button class="color3"
+                  hx-get="/docs/grid?sort_by=category&sort_dir={% if sort and sort.by == 'category' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
+                  hx-target="#db-grid"
+                  hx-swap="innerHTML">
+            Category{% if sort and sort.by == 'category' %} {% if sort.dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+          </button>
+        </th>
         <th>Author</th>
         <th>Pub&nbsp;Date</th>
         <th>Notes</th>
@@ -14,7 +28,14 @@
         <th>Source</th>
         <th>Filename</th>
         <th>Size</th>
-        <th>Created</th>
+        <th>
+          <button class="color3"
+                  hx-get="/docs/grid?sort_by=created_at&sort_dir={% if sort and sort.by == 'created_at' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
+                  hx-target="#db-grid"
+                  hx-swap="innerHTML">
+            Created{% if sort and sort.by == 'created_at' %} {% if sort.dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+          </button>
+        </th>
         <th>Updated</th>
         <th>Delete</th>
       </tr>
