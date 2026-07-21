@@ -9,7 +9,7 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, Depends
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import select, cast, String
+from sqlalchemy import select, func
 
 from backend.services.templating import render_to_string
 
@@ -341,15 +341,17 @@ def preview(
     }))
     resp = HTMLResponse(preview_html, status_code=200)
     return _with_sid_cookie(resp, real_sid)
-def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> Optional[Document]:
+def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> tuple[Optional[Document], str]:
     """
-    Create or reuse a Document row with normalized content and metadata in Postgres.
+    Create or reuse a Document row with normalized content and metadata in Postgres, with clear status.
 
     Dedupe rules:
     - First, dedupe by checksum of normalized MD at document-level.
     - Then, enforce a duplicate normalized filename guard based on provenance.save_filename.
-      If another Document already uses the same save_filename, return None so callers
-      can surface a clear warning without committing.
+    If another Document already uses the same save_filename, return (None, "dup_name") so callers
+    can surface a clear warning without committing. Otherwise return:
+        (existing_doc, "reused") if checksum match found
+        (new_doc, "created") if a brand new row is inserted
     """
     from ..services.scratchpad import default_save_filename
 
@@ -361,18 +363,20 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     # 1) Dedupe by normalized content checksum
     existing = db.execute(select(Document).where(Document.checksum_sha256 == md_sha)).scalars().first()
     if existing:
-        return existing
+        logger.info("scratchpad.commit.dedupe.reused %s", json.dumps({"doc_id": str(existing.id), "strategy": "checksum"}))
+        return existing, "reused"
 
     # 2) Duplicate normalized filename guard
     save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
-    existing_by_name = db.execute(
-        select(Document).where(
-            cast(Document.meta_json["provenance"]["save_filename"], String) == save_name  # type: ignore[index]
-        )
-    ).scalars().first()
+    # Use Postgres JSON text extraction to avoid quoted-text comparison issues.
+    # json_extract_path_text(meta_json, 'provenance', 'save_filename') == save_name
+    existing_by_name = db.execute(select(Document).where(
+        func.json_extract_path_text(Document.meta_json, "provenance", "save_filename") == save_name  # type: ignore[arg-type]
+    )).scalars().first()
     if existing_by_name:
+        logger.info("scratchpad.commit.dedupe.dup_name %s", json.dumps({"save_filename": save_name}))
         # Signal to caller that this item should not be committed yet (duplicate filename)
-        return None
+        return None, "dup_name"
 
     conv_meta: Dict[str, Any] = item.convert_meta or {}
     pages_meta = conv_meta.get("pages") if isinstance(conv_meta, dict) else None
@@ -411,7 +415,8 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     db.add(doc)
     db.commit()
     db.refresh(doc)
-    return doc
+    logger.info("scratchpad.commit.created %s", json.dumps({"doc_id": str(doc.id), "save_filename": save_name}))
+    return doc, "created"
 
 def _render_db_grid_rows_oob(docs: List[Document]) -> str:
     """
@@ -453,7 +458,7 @@ def commit_item(
     preview_cleared = False
     headers: Dict[str, str] = {}
 
-    doc = _commit_scratch_item_to_db(db, item, origin="local", source_note="Committed from Scratch Pad")
+    doc, status = _commit_scratch_item_to_db(db, item, origin="local", source_note="Committed from Scratch Pad")
     toast_lines: List[str] = []
 
     # Compute default name for display / fallback
@@ -462,11 +467,22 @@ def commit_item(
     except Exception:
         default_name = "document.md"
 
-    if doc is None:
+    if status == "dup_name":
         # Duplicate filename; keep item uncommitted and surface a clear toast
         save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
         toast_lines.append(f"Duplicate filename: {escape(save_name)}. Please rename before committing.")
-    else:
+        db_grid_rows_oob = ""
+    elif status == "reused":
+        # Successful reuse (content duplicate): mark committed but do NOT append a new grid row
+        store.mark_committed(real_sid, item_id)
+        if clear_last_preview_if(real_sid, item_id):
+            preview_cleared = True
+            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+        # Re-fetch latest row state and toast
+        item = store.get(real_sid, item_id) or item
+        toast_lines.append(f"Already in database; using existing document.")
+        db_grid_rows_oob = ""
+    else:  # "created"
         # Successful commit (either new or reused by checksum)
         store.mark_committed(real_sid, item_id)
         if clear_last_preview_if(real_sid, item_id):
@@ -476,8 +492,7 @@ def commit_item(
         # Re-fetch latest row state
         item = store.get(real_sid, item_id) or item
         toast_lines.append(f"Committed: {escape(item.title or item.filename)}")
-
-    db_grid_rows_oob = _render_db_grid_rows_oob([doc]) if doc else ""
+        db_grid_rows_oob = _render_db_grid_rows_oob([doc]) if doc else ""
 
     html = render_to_string("partials/scratchpad/responses/commit_item.html", {
         "sid": real_sid,
@@ -528,39 +543,51 @@ def commit_all(
         return _with_sid_cookie(resp, sid)
 
     updated_rows: List[ScratchItem] = []
-    docs_rows: List[Document] = []
+    docs_created: List[Document] = []
+    reused_docs: List[Document] = []
     preview_cleared = False
     lp = get_last_preview(sid)
     skipped_names: List[str] = []
 
     for it in to_commit:
-        doc = _commit_scratch_item_to_db(db, it, origin="local", source_note="Committed (batch) from Scratch Pad")
-        if doc is None:
+        doc, status = _commit_scratch_item_to_db(db, it, origin="local", source_note="Committed (batch) from Scratch Pad")
+        if status == "dup_name":
             # Duplicate filename; skip commit and remember the conflicting name
             name = it.save_filename or default_save_filename(it.filename or "upload", it.title)
             skipped_names.append(name)
             continue
+        elif status == "reused":
+            # Reuse existing (content duplicate): mark committed, but don't append a new row
+            store.mark_committed(sid, it.id)
+            reused_docs.append(doc)  # for summary only
+            updated_rows.append(store.get(sid, it.id) or it)
+            if lp and lp.item_id == it.id:
+                preview_cleared = True
+            continue
 
         store.mark_committed(sid, it.id)
-        docs_rows.append(doc)
+        docs_created.append(doc)
         updated_rows.append(store.get(sid, it.id) or it)
         if lp and lp.item_id == it.id:
             preview_cleared = True
 
     parts: List[str] = []
-    if docs_rows:
-        parts.append(f"Committed {len(docs_rows)} item(s)")
+    if docs_created:
+        parts.append(f"Committed {len(docs_created)} item(s)")
+    if reused_docs:
+        parts.append(f"Reused existing for {len(reused_docs)} duplicate content item(s)")
     if skipped_names:
         parts.append(f"Skipped {len(skipped_names)} duplicate filename(s): " + ", ".join(skipped_names))
     if not parts:
         parts = ["No changes"]
 
-    db_grid_rows_oob = _render_db_grid_rows_oob(docs_rows)
+    # Only append newly created docs to the grid to avoid duplicate UI rows
+    db_grid_rows_oob = _render_db_grid_rows_oob(docs_created)
 
     html = render_to_string("partials/scratchpad/responses/commit_all.html", {
         "sid": sid,
         "updated_items": updated_rows,
-        "docs": docs_rows,
+        "docs": docs_created,
         "any_items": store.any_items(sid),
         "any_uncommitted": store.any_uncommitted(sid),
         "any_committed": store.any_committed(sid),
