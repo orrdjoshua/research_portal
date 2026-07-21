@@ -9,7 +9,7 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, Depends
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, cast, String
 
 from backend.services.templating import render_to_string
 
@@ -367,7 +367,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
     existing_by_name = db.execute(
         select(Document).where(
-            Document.meta_json["provenance"]["save_filename"].astext == save_name  # type: ignore[index]
+            cast(Document.meta_json["provenance"]["save_filename"], String) == save_name  # type: ignore[index]
         )
     ).scalars().first()
     if existing_by_name:
