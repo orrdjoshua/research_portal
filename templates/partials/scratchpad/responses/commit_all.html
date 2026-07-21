@@ -26,6 +26,7 @@
         "author": d.author or "",
         "pub_date": d.pub_date or "",
         "source": d.source_type or "",
+        "filename": (_prov.get('save_filename') if _prov else ""),
         "norm_name": "",
         "mime_type": d.mime_type or "",
         "size_bytes": d.size_bytes or 0,
