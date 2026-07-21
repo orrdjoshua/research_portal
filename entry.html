@@ -845,7 +845,7 @@
 
                 <div id="poll_heartbeat"
                      hx-get="/dev/heartbeat"
-                     hx-trigger="every 2s"
+                     hx-trigger="every 60s"
                      hx-swap="none"
                      _="on htmx:after:request 
                      log 'pulse received'
