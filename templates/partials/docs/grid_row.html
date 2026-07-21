@@ -10,13 +10,12 @@
 
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
-          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+          _="on htmx:beforeRequest from me put innerText of #doc-{{ r.id }}-title into #val-{{ r.id }}-title then put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="title"/>
       <input type="hidden" name="value" id="val-{{ r.id }}-title" value="{{ r.title or '' }}"/>
       <span id="doc-{{ r.id }}-title" class="editable" contenteditable="true"
             _="on click halt the event
-               on input put innerText of me into #val-{{ r.id }}-title
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-title then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-title then send submit to closest <form/> end">{{ r.title or 'Untitled' }}</span>
     </form>
@@ -24,13 +23,12 @@
 
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
-          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+          _="on htmx:beforeRequest from me put innerText of #doc-{{ r.id }}-category into #val-{{ r.id }}-category then put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="category"/>
       <input type="hidden" name="value" id="val-{{ r.id }}-category" value="{{ r.category or '' }}"/>
       <span id="doc-{{ r.id }}-category" class="editable" contenteditable="true"
             _="on click halt the event
-               on input put innerText of me into #val-{{ r.id }}-category
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-category then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-category then send submit to closest <form/> end">{{ r.category or '' }}</span>
     </form>
@@ -38,13 +36,12 @@
 
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
-          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+          _="on htmx:beforeRequest from me put innerText of #doc-{{ r.id }}-author into #val-{{ r.id }}-author then put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="author"/>
       <input type="hidden" name="value" id="val-{{ r.id }}-author" value="{{ r.author or '' }}"/>
       <span id="doc-{{ r.id }}-author" class="editable" contenteditable="true"
             _="on click halt the event
-               on input put innerText of me into #val-{{ r.id }}-author
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-author then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-author then send submit to closest <form/> end">{{ r.author or '' }}</span>
     </form>
@@ -52,13 +49,12 @@
 
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
-          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+          _="on htmx:beforeRequest from me put innerText of #doc-{{ r.id }}-pub_date into #val-{{ r.id }}-pub_date then put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="pub_date"/>
       <input type="hidden" name="value" id="val-{{ r.id }}-pub_date" value="{{ r.pub_date or '' }}"/>
       <span id="doc-{{ r.id }}-pub_date" class="editable" contenteditable="true"
             _="on click halt the event
-               on input put innerText of me into #val-{{ r.id }}-pub_date
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end">{{ r.pub_date or '' }}</span>
     </form>
@@ -66,13 +62,12 @@
 
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
-          _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
+          _="on htmx:beforeRequest from me put innerText of #doc-{{ r.id }}-notes into #val-{{ r.id }}-notes then put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
       <input type="hidden" name="id" value="{{ r.id }}"/>
       <input type="hidden" name="field" value="notes"/>
       <input type="hidden" name="value" id="val-{{ r.id }}-notes" value="{{ r.notes or '' }}"/>
       <span id="doc-{{ r.id }}-notes" class="editable" contenteditable="true"
             _="on click halt the event
-               on input put innerText of me into #val-{{ r.id }}-notes
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-notes then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-notes then send submit to closest <form/> end">{{ r.notes or '' }}</span>
     </form>
