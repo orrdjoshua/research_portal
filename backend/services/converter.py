@@ -6,7 +6,7 @@ import mimetypes
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-from .paginator import build_pdf_page_index_from_segments
+from .paginator import build_pdf_page_index_from_segments, build_derived_page_index_from_markdown
 
 logger = logging.getLogger("converter")
 
@@ -44,7 +44,7 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
           "count": int,
           "mode": "pdf|derived|none",
           "ranges": [ { "page": 1, "start": 0, "end": 1234 }, ... ],
-          "marker": "## Page "
+          "marker": "## Page " | ""
         }
       }
     """
@@ -52,27 +52,36 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
     original_ext = _ext_of(filename)
     meta: Dict = {"source": "binary", "strategy": "plain", "original_ext": original_ext, "converted_ext": "txt", "mime_inferred": mt}
 
-    # Markdown passthrough
+    # Markdown passthrough (derive pages)
     if mt.startswith("text/markdown") or (original_ext == "md"):
         try:
-            meta["source"] = "markdown"
-            meta["strategy"] = "passthrough"
-            meta["converted_ext"] = "md"
-            return data.decode("utf-8", "replace"), meta
+            markdown = data.decode("utf-8", "replace")
         except Exception:
-            meta["source"] = "markdown"
-            meta["strategy"] = "passthrough"
-            meta["converted_ext"] = "md"
-            return data.decode("utf-8", "replace"), meta
+            markdown = data.decode("utf-8", "replace")
+        meta["source"] = "markdown"
+        meta["strategy"] = "passthrough"
+        meta["converted_ext"] = "md"
+        pages_index = build_derived_page_index_from_markdown(markdown)
+        if pages_index.get("count", 0) > 0:
+            meta["pages"] = pages_index
+            meta["page_count"] = pages_index.get("count")
+            logger.info("convert.page_index.computed %s", {"mode": "derived", "count": pages_index.get("count", 0), "strategy": "markdown"})
+        return markdown, meta
 
-    # Plain text → treat as markdown-lite
+    # Plain text → treat as markdown-lite (derive pages via char windows)
     if mt.startswith("text/plain") or (original_ext == "txt"):
+        text = data.decode("utf-8", "replace")
         meta["source"] = "text"
         meta["strategy"] = "plain"
         meta["converted_ext"] = "txt"
-        return data.decode("utf-8", "replace"), meta
+        pages_index = build_derived_page_index_from_markdown(text)
+        if pages_index.get("count", 0) > 0:
+            meta["pages"] = pages_index
+            meta["page_count"] = pages_index.get("count")
+            logger.info("convert.page_index.computed %s", {"mode": "derived", "count": pages_index.get("count", 0), "strategy": "plain-text"})
+        return text, meta
 
-    # HTML → Markdown
+    # HTML → Markdown (derive pages)
     if mt in {"text/html", "application/xhtml+xml"} or (original_ext in {"html", "htm", "xhtml"}):
         try:
             from bs4 import BeautifulSoup  # type: ignore
@@ -87,9 +96,14 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             meta["source"] = "html"
             meta["strategy"] = "markdownify"
             meta["converted_ext"] = "md"
+            pages_index = build_derived_page_index_from_markdown(markdown)
+            if pages_index.get("count", 0) > 0:
+                meta["pages"] = pages_index
+                meta["page_count"] = pages_index.get("count")
+                logger.info("convert.page_index.computed %s", {"mode": "derived", "count": pages_index.get("count", 0), "strategy": "markdownify"})
             return markdown, meta
         except Exception:
-            # Fallback to plain
+            # Fallback to plain decode (no derived pages for error path)
             meta["source"] = "html"
             meta["strategy"] = "plain"
             meta["converted_ext"] = "txt"
@@ -140,7 +154,7 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             meta["converted_ext"] = "txt"
             return data.decode("utf-8", "replace"), meta
 
-    # DOCX → Markdown-lite
+    # DOCX → Markdown-lite (derive pages)
     if mt in {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"} or (original_ext == "docx"):
         try:
             from docx import Document  # type: ignore
@@ -155,6 +169,11 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             meta["source"] = "docx"
             meta["strategy"] = "python-docx"
             meta["converted_ext"] = "md"
+            pages_index = build_derived_page_index_from_markdown(markdown)
+            if pages_index.get("count", 0) > 0:
+                meta["pages"] = pages_index
+                meta["page_count"] = pages_index.get("count")
+                logger.info("convert.page_index.computed %s", {"mode": "derived", "count": pages_index.get("count", 0), "strategy": "python-docx"})
             return markdown, meta
         except Exception:
             meta["source"] = "docx"
@@ -162,7 +181,7 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             meta["converted_ext"] = "txt"
             return data.decode("utf-8", "replace"), meta
 
-    # Default: decode as UTF-8 (best effort)
+    # Default: decode as UTF-8 (best effort, no pages)
     meta["source"] = "binary"
     meta["strategy"] = "plain"
     meta["converted_ext"] = "txt"
