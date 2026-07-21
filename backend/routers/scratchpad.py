@@ -374,6 +374,9 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
         # Signal to caller that this item should not be committed yet (duplicate filename)
         return None
 
+    conv_meta: Dict[str, Any] = item.convert_meta or {}
+    pages_meta = conv_meta.get("pages") if isinstance(conv_meta, dict) else None
+
     meta_json: Dict[str, Any] = {
         "origin": origin,
         "provenance": {
@@ -382,11 +385,14 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
             "source_url": None,
             "notes": item.notes,
         },
-        "conversion": item.convert_meta or {},
+        "conversion": conv_meta,
         "checksums": {
             "normalized_md": md_sha,
         },
     }
+    if pages_meta:
+        # Persist unified page index at top-level for DB preview consumption
+        meta_json["pages"] = pages_meta
 
     doc = Document(
         title=display_title,

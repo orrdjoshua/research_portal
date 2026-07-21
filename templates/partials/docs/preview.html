@@ -2,6 +2,36 @@
   <div class="header">
     <strong>{{ title }}</strong>
     <span class="meta">{{ meta }}</span>
+
+    {% if mode == 'page' and (total_pages or 0) > 0 %}
+      <div class="nav" style="margin-top:6px">
+        <button class="color1"
+                hx-get="/docs/preview?id={{ id }}&mode=page&page={{ prev_page }}"
+                hx-target="#db-preview"
+                hx-swap="innerHTML"
+                {% if disabled_prev %}disabled{% endif %}>
+          Prev
+        </button>
+        <span>Page {{ page }} / {{ total_pages }}</span>
+        <button class="color1"
+                hx-get="/docs/preview?id={{ id }}&mode=page&page={{ next_page }}"
+                hx-target="#db-preview"
+                hx-swap="innerHTML"
+                {% if disabled_next %}disabled{% endif %}>
+          Next
+        </button>
+
+        <form style="display:inline-block; margin-left:8px"
+              hx-get="/docs/preview"
+              hx-target="#db-preview"
+              hx-swap="innerHTML">
+          <input type="hidden" name="id" value="{{ id }}">
+          <input type="hidden" name="mode" value="page">
+          <input type="number" name="page" min="1" max="{{ total_pages }}" value="{{ page }}" style="width:5em">
+          <button type="submit" class="color1">Go</button>
+        </form>
+      </div>
+    {% endif %}
   </div>
   <pre class="content">{{ snippet }}</pre>
 </div>

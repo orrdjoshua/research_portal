@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import json
+import logging
 from html import escape as _escape
 from pathlib import Path
 from typing import Any, Dict
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from uuid import UUID
 
 from ..db import get_session
 from ..models.document import Document
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
+logger = logging.getLogger("docs")
 
 router = APIRouter(prefix="/docs")
 
@@ -111,6 +114,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
         meta = getattr(d, "meta_json", None) or {}
         prov = meta.get("provenance") or {}
         save_name = prov.get("save_filename") or ""
+        has_pages = bool((meta.get("pages") or {}).get("count"))
 
         rows_data.append({
             "id": str(d.id),
@@ -125,6 +129,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
             "size_bytes": int(d.size_bytes or 0),
             "created_at": _fmt_date(getattr(d, "created_at", None)),
             "updated_at": _fmt_date(getattr(d, "updated_at", None)),
+            "has_pages": has_pages,
         })
 
     html = render_to_string("partials/docs/grid.html", {"rows": rows_data})
@@ -182,7 +187,9 @@ def list_recent_json(db: Session = Depends(get_session), limit: int = 50):
 @router.get("/preview", response_class=HTMLResponse)
 def preview_document(
     id: str,
-    limit_chars: int = 4000,
+    mode: str = "chars",           # "page" | "chars"
+    page: int = 1,                 # used when mode="page"
+    per_chars: int = 4000,         # used when mode="chars"
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
     from ..services.templating import render_to_string
@@ -196,14 +203,65 @@ def preview_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    text = (doc.content_md or "")[: max(0, int(limit_chars))]
     title = doc.title or "Untitled"
-    meta = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+    meta_str = f"{(doc.mime_type or '')} · {int(doc.size_bytes or 0)} B"
+
+    text = doc.content_md or ""
+
+    # Defaults for nav to satisfy StrictUndefined
+    total_pages = 0
+    page_norm = 1
+    prev_page = 1
+    next_page = 1
+    disabled_prev = True
+    disabled_next = True
+    mode_used = mode if mode in {"page", "chars"} else "chars"
+    snippet = ""
+
+    if mode_used == "page":
+        pages = (getattr(doc, "meta_json", None) or {}).get("pages") or {}
+        ranges = pages.get("ranges") or []
+        total_pages = int(pages.get("count") or len(ranges) or 0)
+
+        if total_pages >= 1 and ranges:
+            page_norm = max(1, min(int(page), total_pages))
+            rng = ranges[page_norm - 1]
+            try:
+                start = int(rng.get("start", 0))
+                end = int(rng.get("end", 0))
+            except Exception:
+                start, end = 0, min(len(text), per_chars)
+            snippet = text[start:end]
+            prev_page = max(1, page_norm - 1)
+            next_page = min(total_pages, page_norm + 1)
+            disabled_prev = page_norm <= 1
+            disabled_next = page_norm >= total_pages
+
+            logger.info("preview.page.load %s", json.dumps({
+                "id": str(doc.id),
+                "page": page_norm,
+                "total": total_pages,
+                "mode": "page"
+            }))
+        else:
+            # Fallback to chars mode if pages index is missing
+            mode_used = "chars"
+            snippet = text[: max(0, int(per_chars))]
+    else:
+        snippet = text[: max(0, int(per_chars))]
 
     html = render_to_string("partials/docs/preview.html", {
+        "id": str(doc.id),
         "title": title,
-        "meta": meta,
-        "snippet": text,
+        "meta": meta_str,
+        "snippet": snippet,
+        "mode": mode_used,
+        "page": page_norm,
+        "total_pages": total_pages,
+        "prev_page": prev_page,
+        "next_page": next_page,
+        "disabled_prev": disabled_prev,
+        "disabled_next": disabled_next,
     })
     return HTMLResponse(html)
 
