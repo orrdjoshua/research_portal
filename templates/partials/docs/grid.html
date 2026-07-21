@@ -6,7 +6,7 @@
       <tr>
         <th>Preview</th>
         <th>
-          <button class="color3"
+          <button class="sortable-header"
                   hx-get="/docs/grid?sort_by=title&sort_dir={% if sort and sort.by == 'title' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
                   hx-target="#db-grid"
                   hx-swap="innerHTML">
@@ -14,7 +14,7 @@
           </button>
         </th>
         <th>
-          <button class="color3"
+          <button class="sortable-header"
                   hx-get="/docs/grid?sort_by=category&sort_dir={% if sort and sort.by == 'category' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
                   hx-target="#db-grid"
                   hx-swap="innerHTML">
@@ -29,7 +29,7 @@
         <th>Filename</th>
         <th>Size</th>
         <th>
-          <button class="color3"
+          <button class="sortable-header"
                   hx-get="/docs/grid?sort_by=created_at&sort_dir={% if sort and sort.by == 'created_at' and sort.dir == 'asc' %}desc{% else %}asc{% endif %}"
                   hx-target="#db-grid"
                   hx-swap="innerHTML">
