@@ -22,10 +22,9 @@
       <button type="submit" class="color1">Go</button>
     </form>
 
-    <button class="danger" type="button" style="margin-left:8px"
+    <button class="danger" style="margin-left:8px"
             _="on click
-                 halt the event
-                 put '&lt;div class=&quot;note&quot;&gt;Select a row to preview normalized content&lt;/div&gt;' into #db-preview">
+                 put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
                  for btn in .sp-preview-btn
                    remove .danger from btn
                    put 'Preview' into btn

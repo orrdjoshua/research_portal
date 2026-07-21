@@ -1,0 +1,17 @@
+diff a/templates/partials/scratchpad/preview.html b/templates/partials/scratchpad/preview.html	(rejected hunks)
+@@ -25,10 +25,11 @@
+-    <button class="danger" style="margin-left:8px"
+-            _="on click
+-                 put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
+-                 for btn in .sp-preview-btn
++    <button class="danger" type="button" style="margin-left:8px"
++            _="on click
++                 halt the event
++                 put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
++                 for btn in #scratch-pad .sp-preview-btn
+                    remove .danger from btn
+                    put 'Preview' into btn
+                    set @hx-get of btn to btn.dataset.previewUrl
+                  end">
+       Clear
+     </button>

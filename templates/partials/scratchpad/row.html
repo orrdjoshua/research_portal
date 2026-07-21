@@ -9,7 +9,6 @@
 
     <div class="sp-row-actions">
       <button class="sp-preview-btn"
-              type="button"
               hx-get="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
               data-preview-url="/scratchpad/preview?id={{ item.id }}&sid={{ sid }}&page=1"
               hx-target="#scratchpad-preview"
@@ -18,13 +17,13 @@
                   if my.textContent contains 'Close' then
                      halt the event
                      put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
-                     for btn in #scratch-pad .sp-preview-btn
+                     for btn in .sp-preview-btn
                        remove .danger from btn
                        put 'Preview' into btn
                        set @hx-get of btn to btn.dataset.previewUrl
                      end
                   else
-                     for btn in #scratch-pad .sp-preview-btn
+                     for btn in .sp-preview-btn
                        remove .danger from btn
                        put 'Preview' into btn
                        set @hx-get of btn to btn.dataset.previewUrl
@@ -37,7 +36,6 @@
       </button>
 
       <button class="color1 sp-row-commit-btn {{ 'btn-commit committed' if item.committed else 'btn-commit' }}"
-              type="button"
               hx-post="/scratchpad/item/{{ item.id }}/commit?sid={{ sid }}"
               hx-target="#sp-{{ item.id }}"
               hx-swap="outerHTML"
@@ -46,7 +44,6 @@
       </button>
 
       <button class="danger"
-              type="button"
               hx-delete="/scratchpad/item/{{ item.id }}"
               hx-target="#sp-{{ item.id }}"
               hx-swap="outerHTML">
