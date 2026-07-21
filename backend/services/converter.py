@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import io
+import logging
 import mimetypes
 from pathlib import Path
 from typing import Dict, Optional, Tuple
+
+from .paginator import build_pdf_page_index_from_segments
+
+logger = logging.getLogger("converter")
 
 
 def _infer_mime(mime_type: Optional[str], filename: Optional[str]) -> Optional[str]:
@@ -30,11 +35,17 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
     Return (markdown_text, meta) where meta includes:
       {
         "source": "pdf|html|docx|text|markdown|binary",
-        "strategy": "pdfplumber|pypdf|markdownify|plain|passthrough",
+        "strategy": "pdfplumber|pypdf|markdownify|plain|passthrough|python-docx",
         "original_ext": "pdf|html|docx|txt|md|...",
         "converted_ext": "md|txt",
         "page_count": int?,
-        "mime_inferred": "text/markdown|text/plain|application/pdf|..."
+        "mime_inferred": "text/markdown|text/plain|application/pdf|...",
+        "pages"?: {
+          "count": int,
+          "mode": "pdf|derived|none",
+          "ranges": [ { "page": 1, "start": 0, "end": 1234 }, ... ],
+          "marker": "## Page "
+        }
       }
     """
     mt = (_infer_mime(mime_type, filename) or "application/octet-stream").lower()
@@ -84,37 +95,46 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
             meta["converted_ext"] = "txt"
             return data.decode("utf-8", "replace"), meta
 
-    # PDF → Markdown
+    # PDF → Markdown + pages index
     if mt == "application/pdf" or (original_ext == "pdf"):
+        marker = "## Page "
+        joiner = "\n\n"
+
+        # Try pdfplumber first
         try:
             try:
                 import pdfplumber  # type: ignore
                 with pdfplumber.open(io.BytesIO(data)) as pdf:
-                    pages = []
+                    segments = []
                     for i, page in enumerate(pdf.pages, start=1):
                         txt = page.extract_text(x_tolerance=1.5, y_tolerance=2.0, layout=True) or ""
-                        pages.append(f"## Page {i}\n\n{txt.rstrip()}")
-                    markdown = "\n\n".join(pages).strip()
+                        segments.append(f"{marker}{i}\n\n{txt.rstrip()}")
+                    markdown, pages_index = build_pdf_page_index_from_segments(segments, joiner=joiner, marker=marker)
                     meta["page_count"] = len(pdf.pages)
                     meta["source"] = "pdf"
                     meta["strategy"] = "pdfplumber"
                     meta["converted_ext"] = "md"
-                    return markdown, meta
+                    meta["pages"] = pages_index
+                    logger.info("convert.page_index.computed %s", {"mode": "pdf", "count": pages_index.get("count", 0), "strategy": "pdfplumber"})
+                    return markdown.strip(), meta
             except Exception:
                 from pypdf import PdfReader  # type: ignore
 
                 reader = PdfReader(io.BytesIO(data))
-                pages = []
+                segments = []
                 for i, page in enumerate(reader.pages, start=1):
                     txt = page.extract_text() or ""
-                    pages.append(f"## Page {i}\n\n{txt.rstrip()}")
-                markdown = "\n\n".join(pages).strip()
-                meta["page_count"] = len(pages)
+                    segments.append(f"{marker}{i}\n\n{txt.rstrip()}")
+                markdown, pages_index = build_pdf_page_index_from_segments(segments, joiner=joiner, marker=marker)
+                meta["page_count"] = len(segments)
                 meta["source"] = "pdf"
                 meta["strategy"] = "pypdf"
                 meta["converted_ext"] = "md"
-                return markdown, meta
+                meta["pages"] = pages_index
+                logger.info("convert.page_index.computed %s", {"mode": "pdf", "count": pages_index.get("count", 0), "strategy": "pypdf"})
+                return markdown.strip(), meta
         except Exception:
+            # Fallback to plain decode if libraries fail in unexpected ways
             meta["source"] = "pdf"
             meta["strategy"] = "plain"
             meta["converted_ext"] = "txt"
@@ -147,4 +167,3 @@ def convert_to_markdown(data: bytes, mime_type: Optional[str], filename: Optiona
     meta["strategy"] = "plain"
     meta["converted_ext"] = "txt"
     return data.decode("utf-8", "replace"), meta
-    
