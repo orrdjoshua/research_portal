@@ -7,6 +7,7 @@
     {% set category = item.category or '' %}
     {% set notes = item.notes or '' %}
     {% set file_name_display = (item.save_filename or ((item.title or (item.filename.rsplit('.',1)[0] if item.filename else 'document')) ~ '.md')) %}
+    {% set commit_failed = failed_item_ids and (item.id in failed_item_ids) %}
     {% include 'partials/scratchpad/row.html' %}
   </div>
 {% endfor %}
@@ -25,5 +26,12 @@
   <div id="toast-container" hx-swap-oob="beforeend">
     {% set lines = toast_lines %}
     {% include 'partials/toast.html' %}
+  </div>
+{% endif %}
+
+{% if warning_toast_lines %}
+  <div id="toast-modal-root" hx-swap-oob="innerHTML">
+    {% set lines = warning_toast_lines %}
+    {% include 'partials/toast_warning.html' %}
   </div>
 {% endif %}
