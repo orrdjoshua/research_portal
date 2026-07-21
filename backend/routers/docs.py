@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..db import get_session
+from ..services.doc_presenters import document_to_grid_row
 from ..models.document import Document
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
@@ -126,28 +127,7 @@ def grid(
     if not rows:
         return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
 
-    rows_data = []
-    for d in rows:
-        meta = getattr(d, "meta_json", None) or {}
-        prov = meta.get("provenance") or {}
-        save_name = prov.get("save_filename") or ""
-        has_pages = bool((meta.get("pages") or {}).get("count"))
-
-        rows_data.append({
-            "id": str(d.id),
-            "title": d.title or "Untitled",
-            "category": getattr(d, "category", "") or "",
-            "author": getattr(d, "author", "") or "",
-            "pub_date": getattr(d, "pub_date", "") or "",
-            "notes": _notes_from_meta(meta),
-            "conversion": _conversion_summary(meta),
-            "source": (d.source_type or ""),
-            "filename": save_name,
-            "size_bytes": int(d.size_bytes or 0),
-            "created_at": _fmt_date(getattr(d, "created_at", None)),
-            "updated_at": _fmt_date(getattr(d, "updated_at", None)),
-            "has_pages": has_pages,
-        })
+    rows_data = [document_to_grid_row(d) for d in rows]
 
     html = render_to_string("partials/docs/grid.html", {"rows": rows_data, "sort": {"by": sort_by, "dir": sort_dir}})
     return HTMLResponse(html)
