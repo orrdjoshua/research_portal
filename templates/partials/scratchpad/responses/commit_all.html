@@ -15,6 +15,8 @@
   {# OOB: append rows to the DB grid if it is present #}
   <div id="db-grid-body" hx-swap-oob="beforeend">
     {% for d in docs %}
+      {% set _pages = (d.meta_json.get('pages') if d.meta_json else None) %}
+      {% set _has_pages = (_pages and (_pages.get('count') or 0) > 0) %}
       {% set r = {
         "id": d.id|string,
         "title": d.title or "Untitled",
@@ -27,7 +29,8 @@
         "size_bytes": d.size_bytes or 0,
         "status": d.status or "",
         "created_at": d.created_at.isoformat() if d.created_at else "",
-        "updated_at": d.updated_at.isoformat() if d.updated_at else ""
+        "updated_at": d.updated_at.isoformat() if d.updated_at else "",
+        "has_pages": _has_pages
       } %}
       {% include 'partials/docs/grid_row.html' %}
     {% endfor %}
