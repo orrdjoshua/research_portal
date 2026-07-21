@@ -35,12 +35,21 @@
         Preview
       </button>
 
-      <button class="color1 sp-row-commit-btn {{ 'btn-commit committed' if item.committed else 'btn-commit' }}"
+      {% set is_committed = item.committed %}
+      {% set failed = commit_failed|default(false) %}
+      <button class="color1 sp-row-commit-btn {{ 'btn-commit committed' if is_committed else 'btn-commit' }}{% if failed and not is_committed %} danger{% endif %}"
               hx-post="/scratchpad/item/{{ item.id }}/commit?sid={{ sid }}"
               hx-target="#sp-{{ item.id }}"
               hx-swap="outerHTML"
-              {% if item.committed %}disabled{% endif %}>
-        {{ 'Committed' if item.committed else 'Commit' }}
+              {% if is_committed %}disabled{% endif %}
+              {% if failed and not is_committed %}title="Commit failed (duplicate filename). Rename in Meta, then retry."{% endif %}>
+        {% if is_committed %}
+          Committed
+        {% elif failed %}
+          Failed — Retry?
+        {% else %}
+          Commit
+        {% endif %}
       </button>
 
       <button class="danger"
