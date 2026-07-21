@@ -21,6 +21,11 @@
       <input type="number" name="page" min="1" max="{{ total_pages }}" value="{{ page }}" style="width:5em">
       <button type="submit" class="color1">Go</button>
     </form>
+
+    <button class="danger" style="margin-left:8px"
+            _="on click put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview">
+      Clear
+    </button>
   </div>
   <div class="content">{{ content }}</div>
 </div>
