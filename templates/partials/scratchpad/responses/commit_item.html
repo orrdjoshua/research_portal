@@ -1,3 +1,4 @@
+{% set commit_failed = commit_failed|default(false) %}
 {% include 'partials/scratchpad/row.html' %}
 
 {{ db_grid_rows_oob | safe }}
@@ -10,6 +11,13 @@
   <div id="toast-container" hx-swap-oob="beforeend">
     {% set lines = toast_lines %}
     {% include 'partials/toast.html' %}
+  </div>
+{% endif %}
+
+{% if warning_toast_lines %}
+  <div id="toast-modal-root" hx-swap-oob="innerHTML">
+    {% set lines = warning_toast_lines %}
+    {% include 'partials/toast_warning.html' %}
   </div>
 {% endif %}
 
