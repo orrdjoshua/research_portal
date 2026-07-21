@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ..db import get_session
 from ..services.doc_presenters import document_to_grid_row
 from ..models.document import Document
+from ..services.templating import render_to_string
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]  # chung_mung/
 logger = logging.getLogger("docs")
@@ -48,10 +49,6 @@ def list_recent(db: Session = Depends(get_session), limit: int = 20) -> HTMLResp
 
 
 def _fmt_date(dt) -> str:
-    """
-    Format a datetime as MM-DD-YY for display in the DB grid.
-    Returns empty string if dt is falsy or not a datetime-like object.
-    """
     if not dt:
         return ""
     try:
@@ -61,10 +58,6 @@ def _fmt_date(dt) -> str:
 
 
 def _conversion_summary(meta: Dict[str, Any] | None) -> str:
-    """
-    Build a short human-readable conversion summary from Document.meta_json.
-    Example: 'pdf (pdfplumber, 3 pages)' or 'html (markdownify)'.
-    """
     meta = meta or {}
     conv = meta.get("conversion") or {}
     source = (conv.get("source") or "").strip()
@@ -81,7 +74,6 @@ def _conversion_summary(meta: Dict[str, Any] | None) -> str:
     elif isinstance(page_count, int):
         parts.append(f"({page_count} pages)")
 
-    # If we have ext info but no source/strategy, fall back to 'ext -> ext'
     if not parts and (original_ext or converted_ext):
         if original_ext and converted_ext:
             parts.append(f"{original_ext} \u2192 {converted_ext}")
@@ -94,9 +86,6 @@ def _conversion_summary(meta: Dict[str, Any] | None) -> str:
 
 
 def _notes_from_meta(meta: Dict[str, Any] | None) -> str:
-    """
-    Extract notes from meta_json.provenance.notes if present.
-    """
     meta = meta or {}
     prov = meta.get("provenance") or {}
     notes = prov.get("notes")
@@ -110,8 +99,6 @@ def grid(
     sort_by: str = "title",
     sort_dir: str = "asc",
 ) -> HTMLResponse:
-    from ..services.templating import render_to_string  # local import
-
     # Resolve sort (default: title asc)
     sort_by = (sort_by or "title").lower()
     sort_dir = (sort_dir or "asc").lower()
@@ -128,7 +115,6 @@ def grid(
         return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
 
     rows_data = [document_to_grid_row(d) for d in rows]
-
     html = render_to_string("partials/docs/grid.html", {"rows": rows_data, "sort": {"by": sort_by, "dir": sort_dir}})
     return HTMLResponse(html)
 
@@ -189,8 +175,6 @@ def preview_document(
     per_chars: int = 4000,         # used when mode="chars"
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
-    from ..services.templating import render_to_string
-
     try:
         doc_id = UUID(id)
     except Exception:
@@ -205,7 +189,6 @@ def preview_document(
 
     text = doc.content_md or ""
 
-    # Defaults for nav to satisfy StrictUndefined
     total_pages = 0
     page_norm = 1
     prev_page = 1
@@ -241,7 +224,6 @@ def preview_document(
                 "mode": "page"
             }))
         else:
-            # Fallback to chars mode if pages index is missing
             mode_used = "chars"
             snippet = text[: max(0, int(per_chars))]
     else:
@@ -275,7 +257,7 @@ def update_document_field(
     Allowed fields: title, author, category, pub_date, notes.
     Returns:
       - OOB cell content update for #doc-{id}-{field}
-      - OOB toast message
+      - OOB toast message (template-based)
     """
     allowed = {"title", "author", "category", "pub_date", "notes"}
     if field not in allowed:
@@ -290,63 +272,42 @@ def update_document_field(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    # Normalize value (trim)
     new_val = (value or "").strip()
-    if field == "notes":
-        # Persist notes into meta_json.provenance.notes
-        meta = getattr(doc, "meta_json", None) or {}
-        prov = meta.get("provenance") or {}
-        prov["notes"] = new_val
-        meta["provenance"] = prov
-        doc.meta_json = meta
-    else:
-        # Direct column update for the rest
-        setattr(doc, field, new_val)
     try:
+        if field == "notes":
+            meta = getattr(doc, "meta_json", None) or {}
+            prov = meta.get("provenance") or {}
+            prov["notes"] = new_val
+            meta["provenance"] = prov
+            doc.meta_json = meta
+        else:
+            setattr(doc, field, new_val)
+
         db.commit()
         db.refresh(doc)
+
+        # OOB cell replacement
+        cell_id = f"doc-{id}-{field}"
+        safe_val = _escape(new_val)
+        cell_oob = f'<span id="{cell_id}" hx-swap-oob="innerHTML">{safe_val}</span>'
+
+        toast_html = render_to_string("partials/toast.html", {"lines": [f"Saved {field}"]})
+        toast_oob = f'<div id="toast-container" hx-swap-oob="beforeend">{toast_html}</div>'
+        return HTMLResponse(cell_oob + toast_oob, status_code=200)
+
     except SQLAlchemyError as e:
-        # Roll back and surface an explicit error toast (keep grid cell unchanged)
         db.rollback()
-        err_type = e.__class__.__name__
         try:
             orig = getattr(e, "orig", None)
             err_detail = str(orig) if orig else str(e)
         except Exception:
             err_detail = str(e)
         logger.error("docs.update.error %s", json.dumps({
-            "id": id, "field": field, "error": err_type, "detail": err_detail
+            "id": id, "field": field, "error": e.__class__.__name__, "detail": err_detail
         }))
-        toast_oob = (
-            "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
-            + "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
-            + f"<div>Save failed for {field}: {_escape(err_detail)}</div>"
-            + "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
-            + "</div>"
-        )
-        return HTMLResponse(toast_oob, status_code=400)
-    else:
-        # Direct column update for the rest
-        setattr(doc, field, new_val)
-    db.commit()
-    db.refresh(doc)
-
-    # Build OOB updates: the edited cell and a toast
-    cell_id = f"doc-{id}-{field}"
-    safe_val = _escape(new_val)
-
-    # OOB target for the cell (replace innerHTML)
-    cell_oob = f'<span id="{cell_id}" hx-swap-oob="innerHTML">{safe_val}</span>'
-
-    # OOB toast
-    toast_oob = (
-        "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
-        + f"<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Saved {field}</div>"
-        + "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
-        + "</div>"
-    )
-
-    return HTMLResponse(cell_oob + toast_oob, status_code=200)
+        warn_html = render_to_string("partials/toast_warning.html", {"lines": [f"Save failed for {field}: {err_detail}"]})
+        warn_oob = f'<div id="toast-modal-root" hx-swap-oob="innerHTML">{warn_html}</div>'
+        return HTMLResponse(warn_oob, status_code=400)
 
 
 @router.delete("/delete", response_class=HTMLResponse)
@@ -359,20 +320,14 @@ def delete_document(
     UI pattern:
     - Button uses hx-delete to this route with ?id=...
     - hx-target is the <tr> for this row with hx-swap='outerHTML'
-    - We return only an OOB toast so the row is effectively removed (replaced with empty).
+    - We return a template-based toast (OOB), and also trigger a preview clear event if needed.
     """
     try:
         doc_id = UUID(id)
     except Exception:
-        # Return toast only; row will be cleared due to target swap but that's acceptable if stale
-        toast = (
-            "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
-            "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
-            "<div>Delete failed: invalid id</div>"
-            "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
-            "</div>"
-        )
-        return HTMLResponse(toast, status_code=400)
+        warn_html = render_to_string("partials/toast_warning.html", {"lines": ["Delete failed: invalid id"]})
+        warn_oob = f'<div id="toast-modal-root" hx-swap-oob="innerHTML">{warn_html}</div>'
+        return HTMLResponse(warn_oob, status_code=400)
 
     doc = db.get(Document, doc_id)
     if doc:
@@ -386,23 +341,16 @@ def delete_document(
                 err_detail = str(orig) if orig else str(e)
             except Exception:
                 err_detail = str(e)
-            toast = (
-                "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
-                "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
-                f"<div>Delete failed: {_escape(err_detail)}</div>"
-                "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
-            )
-            return HTMLResponse(toast, status_code=400)
-    toast = (
-        "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
-        "<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Document deleted</div>"
-        "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
-    )
-    # Fire an app-level event so the client can clear the DB preview if it references this doc.
-    # Use After-Swap/After-Settle to ensure event dispatch even if the row element was removed.
+            warn_html = render_to_string("partials/toast_warning.html", {"lines": [f"Delete failed: {err_detail}"]})
+            warn_oob = f'<div id="toast-modal-root" hx-swap-oob="innerHTML">{warn_html}</div>'
+            return HTMLResponse(warn_oob, status_code=400)
+
+    toast_html = render_to_string("partials/toast.html", {"lines": ["Document deleted"]})
+    toast_oob = f'<div id="toast-container" hx-swap-oob="beforeend">{toast_html}</div>'
+
     headers = {
         "HX-Trigger": json.dumps({"db:clearPreview": {"id": id}}),
         "HX-Trigger-After-Swap": json.dumps({"db:clearPreview": {"id": id}}),
         "HX-Trigger-After-Settle": json.dumps({"db:clearPreview": {"id": id}}),
     }
-    return HTMLResponse(toast, status_code=200, headers=headers)
+    return HTMLResponse(toast_oob, status_code=200, headers=headers)
