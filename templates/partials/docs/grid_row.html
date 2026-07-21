@@ -83,6 +83,11 @@
     <button class="danger"
             hx-delete="/docs/delete?id={{ r.id }}"
             hx-target="#db-row-{{ r.id }}"
+            hx-on::before-request="
+              const pv = document.querySelector('#db-preview .db-preview');
+              if (pv && pv.dataset.docId === '{{ r.id }}') {
+                document.querySelector('#db-preview').innerHTML = '<div class=&quot;note&quot;>Select a row to preview normalized content</div>';
+              }"
             hx-swap="outerHTML"
             hx-confirm="Delete this document? This cannot be undone.">Delete</button>
   </td>
