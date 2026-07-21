@@ -114,6 +114,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
         meta = getattr(d, "meta_json", None) or {}
         prov = meta.get("provenance") or {}
         save_name = prov.get("save_filename") or ""
+        has_pages = bool((meta.get("pages") or {}).get("count"))
 
         rows_data.append({
             "id": str(d.id),
@@ -128,6 +129,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
             "size_bytes": int(d.size_bytes or 0),
             "created_at": _fmt_date(getattr(d, "created_at", None)),
             "updated_at": _fmt_date(getattr(d, "updated_at", None)),
+            "has_pages": has_pages,
         })
 
     html = render_to_string("partials/docs/grid.html", {"rows": rows_data})
