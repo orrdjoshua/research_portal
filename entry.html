@@ -372,7 +372,7 @@
             </article>
 
             <article id="scratch-pad"
-                     hx-on:scratchpad:clearPreview="def cur = #scratchpad-preview.querySelector('.sp-preview'); if cur and event.detail and cur.dataset.spId == event.detail.item_id then put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview end">
+                     hx-on:scratchpad:clearPreview="set cur to #scratchpad-preview.querySelector('.sp-preview'); if cur and event.detail and cur.dataset.spId == event.detail.item_id then put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview end">
                 <div class="articleHeaderWrap">
                     <menu class="uiLayoutMenu">
                         <button class="uiLayoutMenuControl"
@@ -440,7 +440,8 @@
                 </div>
             </article>
 
-            <article id="database">
+            <article id="database"
+                     hx-on:db:clearPreview="set pv to #db-preview.querySelector('.db-preview'); if pv and event.detail and pv.dataset.docId == event.detail.id then put '&lt;div class=&quot;note&quot;&gt;Select a row to preview normalized content&lt;/div&gt;' into #db-preview end">
                 <div class="articleHeaderWrap">
                     <menu class="uiLayoutMenu">
                         <button class="uiLayoutMenuControl"
