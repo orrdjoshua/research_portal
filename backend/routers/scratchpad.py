@@ -51,13 +51,11 @@ def _safe_default_title(filename: str, prev_title: Optional[str]) -> str:
 
 
 def _render_full_list_html(sid: str) -> str:
-    from ..services.templating import render_to_string
     items = store.list_items(sid)
     return render_to_string("partials/scratchpad/list.html", {"items": items, "sid": sid})
 
 
 def _render_preview_html(item: ScratchItem, sid: str, page: int, per_chars: int, mode: str) -> tuple[str, int, int]:
-    from ..services.templating import render_to_string
     total_pages = 1
     content = ""
 
@@ -115,8 +113,8 @@ def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
 
 
 def _toast_html(lines: List[str]) -> str:
-    from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
+
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
@@ -126,7 +124,6 @@ async def stage_local_files(
     title: Optional[str] = None,
 ) -> HTMLResponse:
     from ..services.scratchpad import default_save_filename
-    from ..services.templating import render_to_string
 
     sid = get_or_create_sid(request, response)
     logger.info("scratchpad.submit.start %s", json.dumps({"sid": sid, "file_count": len(files)}))
@@ -218,8 +215,6 @@ async def stage_local_files(
 
 @router.get("/list", response_class=HTMLResponse)
 def list_items(request: Request, response: Response) -> HTMLResponse:
-    from ..services.templating import render_to_string
-
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
 
@@ -261,7 +256,6 @@ def update_meta(
     save_filename: Optional[str] = Form(None),
 ) -> HTMLResponse:
     from ..services.scratchpad import sanitize_save_filename
-    from ..services.templating import render_to_string
 
     sid = get_or_create_sid(request, response)
     item = store.update_meta(
@@ -310,6 +304,7 @@ def update_meta(
     resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
 
+
 @router.get("/preview", response_class=HTMLResponse)
 def preview(
     request: Request,
@@ -341,6 +336,8 @@ def preview(
     }))
     resp = HTMLResponse(preview_html, status_code=200)
     return _with_sid_cookie(resp, real_sid)
+
+
 def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, source_note: str) -> tuple[Optional[Document], str]:
     """
     Create or reuse a Document row with normalized content and metadata in Postgres, with clear status.
@@ -348,12 +345,11 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     Dedupe rules:
     - First, dedupe by checksum of normalized MD at document-level.
     - Then, enforce a duplicate normalized filename guard based on provenance.save_filename.
-    If another Document already uses the same save_filename, return (None, "dup_name") so callers
-    can surface a clear warning without committing. Otherwise return:
+      If another Document already uses the same save_filename, return (None, "dup_name").
+    Returns:
         (existing_doc, "reused") if checksum match found
         (new_doc, "created") if a brand new row is inserted
-        (existing_doc, "reused") if checksum match found
-        (new_doc, "created") if a brand new row is inserted
+        (None, "dup_name") if filename is already used by another document
     """
     from ..services.scratchpad import default_save_filename
 
@@ -367,19 +363,14 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     if existing:
         logger.info("scratchpad.commit.dedupe.reused %s", json.dumps({"doc_id": str(existing.id), "strategy": "checksum"}))
         return existing, "reused"
-        return existing, "reused"
 
     # 2) Duplicate normalized filename guard
     save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
-    # Use Postgres JSON text extraction to avoid quoted-text comparison issues.
-    # json_extract_path_text(meta_json, 'provenance', 'save_filename') == save_name
-    existing_by_name = db.execute(select(Document).where(
-        func.json_extract_path_text(Document.meta_json, "provenance", "save_filename") == save_name  # type: ignore[arg-type]
-    )).scalars().first()
+    existing_by_name = db.execute(
+        select(Document).where(func.json_extract_path_text(Document.meta_json, "provenance", "save_filename") == save_name)  # type: ignore[arg-type]
+    ).scalars().first()
     if existing_by_name:
         logger.info("scratchpad.commit.dedupe.dup_name %s", json.dumps({"save_filename": save_name}))
-        # Signal to caller that this item should not be committed yet (duplicate filename)
-        return None, "dup_name"
         return None, "dup_name"
 
     conv_meta: Dict[str, Any] = item.convert_meta or {}
@@ -399,7 +390,6 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
         },
     }
     if pages_meta:
-        # Persist unified page index at top-level for DB preview consumption
         meta_json["pages"] = pages_meta
 
     doc = Document(
@@ -409,7 +399,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
         mime_type="text/markdown",
         size_bytes=size_bytes,
         checksum_sha256=md_sha,
-        status="ingested",
+        status="ringested" if getattr(item, "committed", False) else "ingested",
         author=item.author,
         category=item.category,
         pub_date=item.pub_date,
@@ -421,18 +411,15 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     db.refresh(doc)
     logger.info("scratchpad.commit.created %s", json.dumps({"doc_id": str(doc.id), "save_filename": save_name}))
     return doc, "created"
-    return doc, "created"
+
 
 def _render_db_grid_rows_oob(docs: List[Document]) -> str:
     """
     Return an out-of-band swap wrapper that appends one or more <tr> rows
     into the live DB grid tbody (#db-grid-body) anywhere on the page.
 
-    We deliberately use a harmless <div id="db-grid-body" hx-swap-oob="beforeend">
-    wrapper so htmx can locate the live element by id and append our inner
-    <tr> nodes into it. Avoid returning a <tbody> wrapper here, because some
-    browsers parse a stray <tbody> outside of a <table> poorly, which can
-    prevent htmx from detecting hx-swap-oob.
+    We deliberately provide a minimal, valid table skeleton so a <tbody>
+    is never “stray” outside of a <table>, ensuring htmx can locate #db-grid-body.
     """
     if not docs:
         return ""
@@ -440,7 +427,9 @@ def _render_db_grid_rows_oob(docs: List[Document]) -> str:
         render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
         for doc in docs
     )
-    return f'<table><thead><thead/><tbody id="db-grid-body" hx-swap-oob="beforeend">{rows_html}<tbody/><table/>'
+    # Properly closed tags to avoid parsing quirks
+    return f'<table><thead></thead><tbody id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</tbody></table>'
+
 
 @router.post("/item/{item_id}/commit", response_class=HTMLResponse)
 def commit_item(
@@ -450,9 +439,6 @@ def commit_item(
     db: Session = Depends(get_session),
     sid: Optional[str] = Query(None),
 ) -> HTMLResponse:
-    from ..services.templating import render_to_string
-    from ..services.scratchpad import default_save_filename
-
     real_sid = sid or get_or_create_sid(request, response)
     item = store.get(real_sid, item_id)
     if not item:
@@ -464,7 +450,10 @@ def commit_item(
     headers: Dict[str, str] = {}
 
     doc, status = _commit_scratch_item_to_db(db, item, origin="local", source_note="Committed from Scratch Pad")
+
     toast_lines: List[str] = []
+    warning_toast_lines: List[str] = []
+    commit_failed = False
 
     # Compute default name for display / fallback
     try:
@@ -473,42 +462,34 @@ def commit_item(
         default_name = "document.md"
 
     if status == "dup_name":
-        # Duplicate filename; keep item uncommitted and surface a clear toast
+        # Duplicate filename; keep item uncommitted and surface a clear warning toast
+        from ..services.scratchpad import default_save_filename
         save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
-        toast_lines.append(f"Duplicate filename: {escape(save_name)}. Please rename before committing.")
+        warning_toast_lines.append(f"Duplicate filename: {escape(save_name)} already exists.")
+        warning_toast_lines.append("Open Meta, rename the file, then click Commit again.")
         db_grid_rows_oob = ""
-    elif status == "reused":
-        # Successful reuse (content duplicate): mark committed but do NOT append a new grid row
-        store.mark_committed(real_sid, item_id)
-        if clear_last_preview_if(real_sid, item_id):
-            preview_cleared = True
-            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
-        # Re-fetch latest row state and toast
-        item = store.get(real_sid, item_id) or item
-        toast_lines.append(f"Already in database; using existing document.")
-        db_grid_rows_oob = ""
-    else:  # "created"
-    elif status == "reused":
-        # Successful reuse (content duplicate): mark committed but do NOT append a new grid row
-        store.mark_committed(real_sid, item_id)
-        if clear_last_preview_if(real_sid, item_id):
-            preview_cleared = True
-            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
-        # Re-fetch latest row state and toast
-        item = store.get(real_sid, item_id) or item
-        toast_lines.append(f"Already in database; using existing document.")
-        db_grid_rows_oob = ""
-    else:  # "created"
-        # Successful commit (either new or reused by checksum)
-        store.mark_committed(real_sid, item_id)
-        if clear_last_preview_if(real_sid, item_id):
-            preview_cleared = True
-            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+        commit_failed = True
 
-        # Re-fetch latest row state
+    elif status == "reused":
+        # Successful reuse (content duplicate): mark committed but do NOT append a new grid row
+        store.mark_committed(real_sid, item_id)
+        if clear_last_preview_if(real_sid, item_id):
+            preview_cleared = True
+            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+        item = store.get(real_sid, item_id) or item
+        toast_lines.append("Already in database; using existing document.")
+        db_grid_rows_oob = ""
+
+    else:  # "created"
+        # Successful commit: mark committed and append new grid row
+        store.mark_committed(real_sid, item_id)
+        if clear_last_preview_if(real_sid, item_id):
+            preview_cleared = True
+            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
         item = store.get(real_sid, item_id) or item
         toast_lines.append(f"Committed: {escape(item.title or item.filename)}")
         db_grid_rows_oob = _render_db_grid_rows_oob([doc]) if doc else ""
+
     html = render_to_string("partials/scratchpad/responses/commit_item.html", {
         "sid": real_sid,
         "item": item,
@@ -523,6 +504,8 @@ def commit_item(
         "any_uncommitted": store.any_uncommitted(real_sid),
         "any_committed": store.any_committed(real_sid),
         "toast_lines": toast_lines,
+        "warning_toast_lines": warning_toast_lines,
+        "commit_failed": commit_failed,
         "preview_cleared": preview_cleared,
         "db_grid_rows_oob": db_grid_rows_oob,
     })
@@ -536,9 +519,6 @@ def commit_all(
     response: Response,
     db: Session = Depends(get_session),
 ) -> HTMLResponse:
-    from ..services.templating import render_to_string
-    from ..services.scratchpad import default_save_filename
-
     sid = get_or_create_sid(request, response)
     items = store.list_items(sid)
     # Commit only items that are not yet marked as committed
@@ -548,11 +528,14 @@ def commit_all(
             "sid": sid,
             "updated_items": [],
             "docs": [],
+            "failed_item_ids": [],
             "any_items": store.any_items(sid),
             "any_uncommitted": store.any_uncommitted(sid),
             "any_committed": store.any_committed(sid),
             "preview_cleared": False,
+            "db_grid_rows_oob": "",
             "toast_lines": ["No uncommitted items"],
+            "warning_toast_lines": [],
         })
         resp = HTMLResponse(html, status_code=200)
         return _with_sid_cookie(resp, sid)
@@ -560,7 +543,7 @@ def commit_all(
     updated_rows: List[ScratchItem] = []
     docs_created: List[Document] = []
     reused_docs: List[Document] = []
-    reused_docs: List[Document] = []
+    failed_item_ids: List[str] = []
     preview_cleared = False
     lp = get_last_preview(sid)
     skipped_names: List[str] = []
@@ -568,20 +551,12 @@ def commit_all(
     for it in to_commit:
         doc, status = _commit_scratch_item_to_db(db, it, origin="local", source_note="Committed (batch) from Scratch Pad")
         if status == "dup_name":
-            # Duplicate filename; skip commit and remember the conflicting name
-            name = it.save_filename or default_save_filename(it.filename or "upload", it.title)
-            skipped_names.append(name)
-            continue
-        elif status == "reused":
-            # Reuse existing (content duplicate): mark committed, but don't append a new row
-            store.mark_committed(sid, it.id)
-            reused_docs.append(doc)  # for summary only
+            # Duplicate filename; do not commit; re-render row with failure state
+            failed_item_ids.append(it.id)
+            skipped_names.append(it.save_filename or it.filename or "document.md")
             updated_rows.append(store.get(sid, it.id) or it)
-            if lp and lp.item_id == it.id:
-                preview_cleared = True
             continue
         elif status == "reused":
-            # Reuse existing (content duplicate): mark committed, but don't append a new row
             store.mark_committed(sid, it.id)
             reused_docs.append(doc)  # for summary only
             updated_rows.append(store.get(sid, it.id) or it)
@@ -589,6 +564,7 @@ def commit_all(
                 preview_cleared = True
             continue
 
+        # created
         store.mark_committed(sid, it.id)
         docs_created.append(doc)
         updated_rows.append(store.get(sid, it.id) or it)
@@ -599,31 +575,35 @@ def commit_all(
     if docs_created:
         parts.append(f"Committed {len(docs_created)} item(s)")
     if reused_docs:
-        parts.append(f"Reused existing for {len(reused_docs)} duplicate content item(s)")
-    if reused_docs:
-        parts.append(f"Reused existing for {len(reused_docs)} duplicate content item(s)")
+        parts.append(f"Reused existing for {len(reused_docs)} duplicate-content item(s)")
     if skipped_names:
-        parts.append(f"Skipped {len(skipped_names)} duplicate filename(s): " + ", ".join(skipped_names))
+        parts.append(f"Skipped {len(skipped_names)} duplicate filename(s)")
     if not parts:
         parts = ["No changes"]
 
-    # Only append newly created docs to the grid to avoid duplicate UI rows
-    db_grid_rows_oob = _render_db_grid_rows_oob(docs_created)
-    db_grid_rows_oob = _render_db_grid_rows_oob(docs_created)
+    db_grid_rows_oob = _render_db_grid_rows_oob([d for d in docs_created if d])
+
+    warning_toast_lines: List[str] = []
+    if failed_item_ids:
+        warning_toast_lines.append("Some items failed to commit due to duplicate filenames.")
+        warning_toast_lines.append("Open Meta to rename the file(s), then retry Commit.")
 
     html = render_to_string("partials/scratchpad/responses/commit_all.html", {
         "sid": sid,
         "updated_items": updated_rows,
         "docs": docs_created,
+        "failed_item_ids": failed_item_ids,
         "any_items": store.any_items(sid),
         "any_uncommitted": store.any_uncommitted(sid),
         "any_committed": store.any_committed(sid),
         "preview_cleared": preview_cleared,
         "db_grid_rows_oob": db_grid_rows_oob,
         "toast_lines": parts,
+        "warning_toast_lines": warning_toast_lines,
     })
     resp = HTMLResponse(html, status_code=200)
     return _with_sid_cookie(resp, sid)
+
 
 @router.delete("/clear_committed", response_class=HTMLResponse)
 def clear_committed(
@@ -655,15 +635,13 @@ def clear_committed(
         "toast_lines": [f"Removed {count} committed item(s)"],
     })
 
-
     headers: Dict[str, str] = {}
     if cleared_preview and lp:
         headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": lp.item_id}})
 
-
     resp = HTMLResponse(html, status_code=200, headers=headers)
-
     return _with_sid_cookie(resp, sid)
+
 
 @router.delete("/clear_all", response_class=HTMLResponse)
 def clear_all(
@@ -673,9 +651,6 @@ def clear_all(
     """
     Clear all scratchpad items for SID (memory + disk), reset preview, and toast.
     """
-
-    from ..services.templating import render_to_string  # local import
-
     sid = get_or_create_sid(request, response)
     count = store.clear_all(sid)
     logger.info("scratchpad.cleared_all %s", json.dumps({"sid": sid, "count": count}))
@@ -688,14 +663,11 @@ def clear_all(
         "toast_lines": [f"Cleared {count} item(s)"],
     })
     resp = HTMLResponse(html, status_code=200)
-
     return _with_sid_cookie(resp, sid)
 
 
 @router.delete("/item/{item_id}", response_class=HTMLResponse)
 def remove_item(item_id: str, request: Request, response: Response) -> HTMLResponse:
-    from ..services.templating import render_to_string
-
     sid = get_or_create_sid(request, response)
     ok = store.remove(sid, item_id)
     cleared = clear_last_preview_if(sid, item_id)
