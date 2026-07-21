@@ -386,7 +386,6 @@ tr.db-row {
     min-width: 0;
 }
 
-.dp-preview {
 .db-preview {
     display: flex;
     flex-flow: column;
@@ -395,7 +394,6 @@ tr.db-row {
     width: 100%;
 }
 
-.dp-preview > .nav {
 .db-preview > .header {
     background-color: rgb(255, 254, 252);
     position: sticky;
@@ -406,7 +404,6 @@ tr.db-row {
     flex: 0 0 auto;
 }
 
-.dp-preview > .content {
 .db-preview > .content {
     flex: 0 0 auto;
     text-wrap: wrap;
