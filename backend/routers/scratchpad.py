@@ -352,6 +352,8 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     can surface a clear warning without committing. Otherwise return:
         (existing_doc, "reused") if checksum match found
         (new_doc, "created") if a brand new row is inserted
+        (existing_doc, "reused") if checksum match found
+        (new_doc, "created") if a brand new row is inserted
     """
     from ..services.scratchpad import default_save_filename
 
@@ -365,6 +367,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     if existing:
         logger.info("scratchpad.commit.dedupe.reused %s", json.dumps({"doc_id": str(existing.id), "strategy": "checksum"}))
         return existing, "reused"
+        return existing, "reused"
 
     # 2) Duplicate normalized filename guard
     save_name = item.save_filename or default_save_filename(item.filename or "upload", item.title)
@@ -376,6 +379,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     if existing_by_name:
         logger.info("scratchpad.commit.dedupe.dup_name %s", json.dumps({"save_filename": save_name}))
         # Signal to caller that this item should not be committed yet (duplicate filename)
+        return None, "dup_name"
         return None, "dup_name"
 
     conv_meta: Dict[str, Any] = item.convert_meta or {}
@@ -416,6 +420,7 @@ def _commit_scratch_item_to_db(db: Session, item: ScratchItem, origin: str, sour
     db.commit()
     db.refresh(doc)
     logger.info("scratchpad.commit.created %s", json.dumps({"doc_id": str(doc.id), "save_filename": save_name}))
+    return doc, "created"
     return doc, "created"
 
 def _render_db_grid_rows_oob(docs: List[Document]) -> str:
@@ -483,6 +488,17 @@ def commit_item(
         toast_lines.append(f"Already in database; using existing document.")
         db_grid_rows_oob = ""
     else:  # "created"
+    elif status == "reused":
+        # Successful reuse (content duplicate): mark committed but do NOT append a new grid row
+        store.mark_committed(real_sid, item_id)
+        if clear_last_preview_if(real_sid, item_id):
+            preview_cleared = True
+            headers["HX-Trigger"] = json.dumps({"scratchpad:clearPreview": {"item_id": item_id}})
+        # Re-fetch latest row state and toast
+        item = store.get(real_sid, item_id) or item
+        toast_lines.append(f"Already in database; using existing document.")
+        db_grid_rows_oob = ""
+    else:  # "created"
         # Successful commit (either new or reused by checksum)
         store.mark_committed(real_sid, item_id)
         if clear_last_preview_if(real_sid, item_id):
@@ -493,7 +509,6 @@ def commit_item(
         item = store.get(real_sid, item_id) or item
         toast_lines.append(f"Committed: {escape(item.title or item.filename)}")
         db_grid_rows_oob = _render_db_grid_rows_oob([doc]) if doc else ""
-
     html = render_to_string("partials/scratchpad/responses/commit_item.html", {
         "sid": real_sid,
         "item": item,
@@ -545,6 +560,7 @@ def commit_all(
     updated_rows: List[ScratchItem] = []
     docs_created: List[Document] = []
     reused_docs: List[Document] = []
+    reused_docs: List[Document] = []
     preview_cleared = False
     lp = get_last_preview(sid)
     skipped_names: List[str] = []
@@ -555,6 +571,14 @@ def commit_all(
             # Duplicate filename; skip commit and remember the conflicting name
             name = it.save_filename or default_save_filename(it.filename or "upload", it.title)
             skipped_names.append(name)
+            continue
+        elif status == "reused":
+            # Reuse existing (content duplicate): mark committed, but don't append a new row
+            store.mark_committed(sid, it.id)
+            reused_docs.append(doc)  # for summary only
+            updated_rows.append(store.get(sid, it.id) or it)
+            if lp and lp.item_id == it.id:
+                preview_cleared = True
             continue
         elif status == "reused":
             # Reuse existing (content duplicate): mark committed, but don't append a new row
@@ -576,12 +600,15 @@ def commit_all(
         parts.append(f"Committed {len(docs_created)} item(s)")
     if reused_docs:
         parts.append(f"Reused existing for {len(reused_docs)} duplicate content item(s)")
+    if reused_docs:
+        parts.append(f"Reused existing for {len(reused_docs)} duplicate content item(s)")
     if skipped_names:
         parts.append(f"Skipped {len(skipped_names)} duplicate filename(s): " + ", ".join(skipped_names))
     if not parts:
         parts = ["No changes"]
 
     # Only append newly created docs to the grid to avoid duplicate UI rows
+    db_grid_rows_oob = _render_db_grid_rows_oob(docs_created)
     db_grid_rows_oob = _render_db_grid_rows_oob(docs_created)
 
     html = render_to_string("partials/scratchpad/responses/commit_all.html", {
