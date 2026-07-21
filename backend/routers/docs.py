@@ -8,7 +8,7 @@ from typing import Any, Dict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -102,10 +102,26 @@ def _notes_from_meta(meta: Dict[str, Any] | None) -> str:
 
 
 @router.get("/grid", response_class=HTMLResponse)
-def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
+def grid(
+    db: Session = Depends(get_session),
+    limit: int = 50,
+    sort_by: str = "title",
+    sort_dir: str = "asc",
+) -> HTMLResponse:
     from ..services.templating import render_to_string  # local import
 
-    rows = db.execute(select(Document).order_by(Document.created_at.desc()).limit(limit)).scalars().all()
+    # Resolve sort (default: title asc)
+    sort_by = (sort_by or "title").lower()
+    sort_dir = (sort_dir or "asc").lower()
+    by_map = {
+        "title": Document.title,
+        "created_at": Document.created_at,
+        "category": Document.category,
+    }
+    col = by_map.get(sort_by, Document.title)
+    order = col.desc() if sort_dir == "desc" else col.asc()
+
+    rows = db.execute(select(Document).order_by(order).limit(limit)).scalars().all()
     if not rows:
         return HTMLResponse('<div class="docs-empty note">No documents yet</div>')
 
@@ -132,7 +148,7 @@ def grid(db: Session = Depends(get_session), limit: int = 50) -> HTMLResponse:
             "has_pages": has_pages,
         })
 
-    html = render_to_string("partials/docs/grid.html", {"rows": rows_data})
+    html = render_to_string("partials/docs/grid.html", {"rows": rows_data, "sort": {"by": sort_by, "dir": sort_dir}})
     return HTMLResponse(html)
 
 
@@ -351,4 +367,6 @@ def delete_document(
         "<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Document deleted</div>"
         "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
     )
-    return HTMLResponse(toast, status_code=200)
+    # Fire an app-level event so the client can clear the DB preview if it references this doc
+    headers = {"HX-Trigger": json.dumps({"db:clearPreview": {"id": id}})}
+    return HTMLResponse(toast, status_code=200, headers=headers)
