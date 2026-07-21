@@ -23,7 +23,12 @@
     </form>
 
     <button class="danger" style="margin-left:8px"
-            _="on click put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview">
+            _="on click
+                 put '&lt;div class=&quot;note&quot;&gt;Select an item to preview&lt;/div&gt;' into #scratchpad-preview
+                 for btn in .sp-preview-btn
+                   remove .danger from btn
+                   put 'Preview' into btn
+                 end">
       Clear
     </button>
   </div>
