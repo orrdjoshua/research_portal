@@ -15,6 +15,7 @@ from backend.services.templating import render_to_string
 
 from ..db import get_session
 from ..models.document import Document
+from ..services.doc_presenters import document_to_grid_row
 
 from ..services.converter import convert_to_markdown
 from ..services.scratchpad import (
@@ -117,6 +118,15 @@ def _toast_html(lines: List[str]) -> str:
     from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
 
+
+def _render_db_grid_rows_oob(docs: List[Document]) -> str:
+    if not docs:
+        return ""
+    rows_html = "".join(
+        render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
+        for doc in docs
+    )
+    return f'<div id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</div>'
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
@@ -459,6 +469,8 @@ def commit_item(
         item = store.get(real_sid, item_id) or item
         toast_lines.append(f"Committed: {escape(item.title or item.filename)}")
 
+    db_grid_rows_oob = _render_db_grid_rows_oob([doc]) if doc else ""
+
     html = render_to_string("partials/scratchpad/responses/commit_item.html", {
         "sid": real_sid,
         "item": item,
@@ -474,6 +486,7 @@ def commit_item(
         "any_committed": store.any_committed(real_sid),
         "toast_lines": toast_lines,
         "preview_cleared": preview_cleared,
+        "db_grid_rows_oob": db_grid_rows_oob,
     })
     resp = HTMLResponse(html, status_code=200, headers=headers)
     return _with_sid_cookie(resp, real_sid)
@@ -534,6 +547,8 @@ def commit_all(
     if not parts:
         parts = ["No changes"]
 
+    db_grid_rows_oob = _render_db_grid_rows_oob(docs_rows)
+
     html = render_to_string("partials/scratchpad/responses/commit_all.html", {
         "sid": sid,
         "updated_items": updated_rows,
@@ -542,6 +557,7 @@ def commit_all(
         "any_uncommitted": store.any_uncommitted(sid),
         "any_committed": store.any_committed(sid),
         "preview_cleared": preview_cleared,
+        "db_grid_rows_oob": db_grid_rows_oob,
         "toast_lines": parts,
     })
     resp = HTMLResponse(html, status_code=200)
