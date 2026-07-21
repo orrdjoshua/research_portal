@@ -315,3 +315,40 @@ def update_document_field(
     )
 
     return HTMLResponse(cell_oob + toast_oob, status_code=200)
+
+
+@router.delete("/delete", response_class=HTMLResponse)
+def delete_document(
+    id: str,
+    db: Session = Depends(get_session),
+) -> HTMLResponse:
+    """
+    Delete a Document row by id.
+    UI pattern:
+    - Button uses hx-delete to this route with ?id=...
+    - hx-target is the <tr> for this row with hx-swap='outerHTML'
+    - We return only an OOB toast so the row is effectively removed (replaced with empty).
+    """
+    try:
+        doc_id = UUID(id)
+    except Exception:
+        # Return toast only; row will be cleared due to target swap but that's acceptable if stale
+        toast = (
+            "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
+            "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
+            "<div>Delete failed: invalid id</div>"
+            "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
+            "</div>"
+        )
+        return HTMLResponse(toast, status_code=400)
+
+    doc = db.get(Document, doc_id)
+    if doc:
+        db.delete(doc)
+        db.commit()
+    toast = (
+        "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
+        "<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Document deleted</div>"
+        "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
+    )
+    return HTMLResponse(toast, status_code=200)

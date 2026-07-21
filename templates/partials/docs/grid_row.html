@@ -1,4 +1,4 @@
-<tr class="db-row" style="cursor:default">
+<tr id="db-row-{{ r.id }}" class="db-row" style="cursor:default">
   <td>
     <button class="color1"
             hx-get="/docs/preview?id={{ r.id }}{% if r.has_pages %}&mode=page{% endif %}"
@@ -92,4 +92,11 @@
   <td>{{ (r.size_bytes or 0) | human_bytes }}</td>
   <td>{{ r.created_at or '' }}</td>
   <td>{{ r.updated_at or '' }}</td>
+  <td>
+    <button class="danger"
+            hx-delete="/docs/delete?id={{ r.id }}"
+            hx-target="#db-row-{{ r.id }}"
+            hx-swap="outerHTML"
+            hx-confirm="Delete this document? This cannot be undone.">Delete</button>
+  </td>
 </tr>
