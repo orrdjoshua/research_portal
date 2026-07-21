@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..db import get_session
 from ..models.document import Document
@@ -321,6 +322,36 @@ def update_document_field(
     else:
         # Direct column update for the rest
         setattr(doc, field, new_val)
+    try:
+        db.commit()
+        db.refresh(doc)
+    except SQLAlchemyError as e:
+        # Roll back and surface an explicit error toast (keep grid cell unchanged)
+        db.rollback()
+        err_type = e.__class__.__name__
+        try:
+            orig = getattr(e, "orig", None)
+            err_detail = str(orig) if orig else str(e)
+        except Exception:
+            err_detail = str(e)
+        logger.error("docs.update.error %s", json.dumps({
+            "id": id, "field": field, "error": err_type, "detail": err_detail
+        }))
+        toast_oob = (
+            "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
+            + "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
+            + f"<div>Save failed for {field}: {_escape(err_detail)}</div>"
+            + "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div>"
+            + "</div>"
+        )
+        return HTMLResponse(toast_oob, status_code=400)
+        prov = meta.get("provenance") or {}
+        prov["notes"] = new_val
+        meta["provenance"] = prov
+        doc.meta_json = meta
+    else:
+        # Direct column update for the rest
+        setattr(doc, field, new_val)
     db.commit()
     db.refresh(doc)
 
@@ -369,13 +400,33 @@ def delete_document(
 
     doc = db.get(Document, doc_id)
     if doc:
-        db.delete(doc)
-        db.commit()
+        try:
+            db.delete(doc)
+            db.commit()
+        except SQLAlchemyError as e:
+            db.rollback()
+            try:
+                orig = getattr(e, "orig", None)
+                err_detail = str(orig) if orig else str(e)
+            except Exception:
+                err_detail = str(e)
+            toast = (
+                "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
+                "<div class=\"toast autodismiss\"><div class=\"title\">Database</div>"
+                f"<div>Delete failed: {_escape(err_detail)}</div>"
+                "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
+            )
+            return HTMLResponse(toast, status_code=400)
     toast = (
         "<div id=\"toast-container\" hx-swap-oob=\"beforeend\">"
         "<div class=\"toast autodismiss\"><div class=\"title\">Database</div><div>Document deleted</div>"
         "<button class=\"close\" _=\"on click remove the closest .toast\">Close</button></div></div>"
     )
-    # Fire an app-level event so the client can clear the DB preview if it references this doc
-    headers = {"HX-Trigger": json.dumps({"db:clearPreview": {"id": id}})}
+    # Fire an app-level event so the client can clear the DB preview if it references this doc.
+    # Use After-Swap/After-Settle to ensure event dispatch even if the row element was removed.
+    headers = {
+        "HX-Trigger": json.dumps({"db:clearPreview": {"id": id}}),
+        "HX-Trigger-After-Swap": json.dumps({"db:clearPreview": {"id": id}}),
+        "HX-Trigger-After-Settle": json.dumps({"db:clearPreview": {"id": id}}),
+    }
     return HTMLResponse(toast, status_code=200, headers=headers)
