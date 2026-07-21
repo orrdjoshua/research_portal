@@ -137,7 +137,9 @@ def _render_db_grid_rows_oob(docs: List[Document]) -> str:
         render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
         for doc in docs
     )
-    return f'<div id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</div>'
+    # IMPORTANT: use a <tbody> wrapper so HTMX appends valid table rows to the
+    # existing <tbody id="db-grid-body"> without triggering invalid DIV-in-TBODY parsing.
+    return f'<tbody id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</tbody>'
 
 @router.post("/local", response_class=HTMLResponse)
 async def stage_local_files(
