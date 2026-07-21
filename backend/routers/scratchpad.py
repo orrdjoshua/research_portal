@@ -117,18 +117,6 @@ def _split_pdf_pages_if_possible(md: str) -> Optional[List[str]]:
 def _toast_html(lines: List[str]) -> str:
     from ..services.templating import render_to_string
     return render_to_string("partials/toast.html", {"lines": lines})
-def _render_db_grid_rows_oob(docs: List[Document]) -> str:
-    if not docs:
-        return ""
-    rows_html = "".join(
-        render_to_string("partials/docs/grid_row.html", {"r": document_to_grid_row(doc)})
-        for doc in docs
-    )
-    return (
-        '<table style="display:none">'
-        f'<tbody id="db-grid-body" hx-swap-oob="beforeend">{rows_html}</tbody>'
-        "</table>"
-    )
 
 def _render_db_grid_rows_oob(docs: List[Document]) -> str:
     if not docs:

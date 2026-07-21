@@ -246,16 +246,16 @@
                                   put '<li>' + f.name + '</li>' at the end of the first .chosen-files-list
                                 end
                               end" />
-                  <button type="button" class="color1"
-                          _="on click
-                               set the value of the first <input[type=file]/> in closest <form/> to ''
-                               put '' into #chosen-files">
-                    Clear selection
-                  </button>
                   <!-- Chosen files list (rendered by hyperscript on change) -->
                   <div id="chosen-files" class="note"></div>
 
                   <button type="submit" class="color1">Send to Scratch Pad</button>
+                  <button type="button" class="color1"
+                  _="on click
+                       set the value of the first <input[type=file]/> in closest <form/> to ''
+                       put '' into #chosen-files">
+                    Clear selection
+                    </button>
                 </form>
                 <div id="sp-status" class="note">Idle</div>
                 </div>
