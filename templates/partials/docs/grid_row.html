@@ -8,15 +8,6 @@
     </button>
   </td>
 
-  <td>
-    <button class="color1"
-            hx-get="/docs/preview?id={{ r.id }}"
-            hx-target="#db-preview"
-            hx-swap="innerHTML">
-      Preview
-    </button>
-  </td>
-
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
           _="on htmx:beforeRequest from me put '<div class=`toast autodismiss`><div class=`title`>Database</div><div>Saving…</div><button class=`close` _=`on click remove the closest .toast`>Close</button></div>' at the end of #toast-container">
@@ -82,8 +73,6 @@
     </form>
   </td>
 
-  <td>{{ r.conversion or '' }}</td>
-
   <td>{{ r.notes or '' }}</td>
   <td class="cell-edit">
     <form class="cell-edit-form" hx-post="/docs/update" hx-swap="none"
@@ -100,10 +89,7 @@
 
   <td>{{ r.conversion or '' }}</td>
   <td>{{ r.source or '' }}</td>
-  <td>{{ r.norm_name or '' }}</td>
-  <td>{{ r.mime_type or '' }}</td>
   <td>{{ (r.size_bytes or 0) | human_bytes }}</td>
-  <td>{{ r.status or '' }}</td>
   <td>{{ r.created_at or '' }}</td>
   <td>{{ r.updated_at or '' }}</td>
 </tr>
