@@ -28,6 +28,7 @@
                  for btn in .sp-preview-btn
                    remove .danger from btn
                    put 'Preview' into btn
+                   set @hx-get of btn to btn.dataset.previewUrl
                  end">
       Clear
     </button>
