@@ -16,6 +16,7 @@
       <input type="hidden" name="value" id="val-{{ r.id }}-title" value="{{ r.title or '' }}"/>
       <span id="doc-{{ r.id }}-title" class="editable" contenteditable="true"
             _="on click halt the event
+               on input put innerText of me into #val-{{ r.id }}-title
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-title then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-title then send submit to closest <form/> end">{{ r.title or 'Untitled' }}</span>
     </form>
@@ -29,6 +30,7 @@
       <input type="hidden" name="value" id="val-{{ r.id }}-category" value="{{ r.category or '' }}"/>
       <span id="doc-{{ r.id }}-category" class="editable" contenteditable="true"
             _="on click halt the event
+               on input put innerText of me into #val-{{ r.id }}-category
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-category then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-category then send submit to closest <form/> end">{{ r.category or '' }}</span>
     </form>
@@ -42,6 +44,7 @@
       <input type="hidden" name="value" id="val-{{ r.id }}-author" value="{{ r.author or '' }}"/>
       <span id="doc-{{ r.id }}-author" class="editable" contenteditable="true"
             _="on click halt the event
+               on input put innerText of me into #val-{{ r.id }}-author
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-author then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-author then send submit to closest <form/> end">{{ r.author or '' }}</span>
     </form>
@@ -55,6 +58,7 @@
       <input type="hidden" name="value" id="val-{{ r.id }}-pub_date" value="{{ r.pub_date or '' }}"/>
       <span id="doc-{{ r.id }}-pub_date" class="editable" contenteditable="true"
             _="on click halt the event
+               on input put innerText of me into #val-{{ r.id }}-pub_date
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-pub_date then send submit to closest <form/> end">{{ r.pub_date or '' }}</span>
     </form>
@@ -68,6 +72,7 @@
       <input type="hidden" name="value" id="val-{{ r.id }}-notes" value="{{ r.notes or '' }}"/>
       <span id="doc-{{ r.id }}-notes" class="editable" contenteditable="true"
             _="on click halt the event
+               on input put innerText of me into #val-{{ r.id }}-notes
                on keydown if event.key == 'Enter' then halt the event then put innerText of me into #val-{{ r.id }}-notes then send submit to closest <form/> end
                on blur put innerText of me into #val-{{ r.id }}-notes then send submit to closest <form/> end">{{ r.notes or '' }}</span>
     </form>
